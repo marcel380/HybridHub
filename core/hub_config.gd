@@ -17,7 +17,7 @@ const SECTION_RELEASES := "releases"
 const SECTION_TEAM := "team"
 
 const VALID_SECTIONS := ["projects", "team", "activity", "tasks", "installs", "templates", "downloads", "settings", "account", "help"]
-const VALID_THEMES := ["Graphite Dark", "Midnight Slate"]
+const VALID_THEMES := ["Noir Monochrome"]
 const VALID_LANGUAGES := ["es", "en", "fr", "zh", "hi", "ar", "bn", "pt", "ru", "id"]
 const INVALID_PATH_CHARS := ["<", ">", "\"", "|", "?", "*"]
 
@@ -96,7 +96,7 @@ func get_defaults() -> Dictionary:
 		"remember_last_section": true,
 		"confirm_destructive": true,
 		"compact_sidebar": false,
-		"theme_name": "Graphite Dark",
+		"theme_name": "Noir Monochrome",
 		"language": "es",
 		"github_owner": "marcel380",
 		"github_repo": "HybridEngine",
@@ -133,7 +133,7 @@ func load_settings(path: String = "") -> Error:
 	_data["compact_sidebar"] = bool(cfg.get_value(SECTION_UI, "compact_sidebar", _data["compact_sidebar"]))
 
 	var loaded_theme := str(cfg.get_value(SECTION_UI, "theme_name", _data["theme_name"]))
-	_data["theme_name"] = loaded_theme if loaded_theme in VALID_THEMES else "Graphite Dark"
+	_data["theme_name"] = loaded_theme if loaded_theme in VALID_THEMES else "Noir Monochrome"
 	var loaded_lang := str(cfg.get_value(SECTION_UI, "language", _data["language"]))
 	_data["language"] = loaded_lang if loaded_lang in VALID_LANGUAGES else "es"
 
@@ -194,8 +194,8 @@ func save_settings(new_values: Dictionary) -> Error:
 	merged["team_username"] = str(merged.get("team_username", "")).strip_edges()
 	merged["team_workspace"] = str(merged.get("team_workspace", "")).strip_edges()
 
-	var tname := str(merged.get("theme_name", "Graphite Dark"))
-	merged["theme_name"] = tname if tname in VALID_THEMES else "Graphite Dark"
+	var tname := str(merged.get("theme_name", "Noir Monochrome"))
+	merged["theme_name"] = tname if tname in VALID_THEMES else "Noir Monochrome"
 	var lang := str(merged.get("language", "es"))
 	merged["language"] = lang if lang in VALID_LANGUAGES else "es"
 

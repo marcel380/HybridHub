@@ -15,7 +15,6 @@ func _init() -> void:
 	add_theme_constant_override("separation", 12)
 
 	var qs := PanelContainer.new()
-	qs.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER, HubTheme.RADIUS_MD, 16, 14, 1))
 	add_child(qs)
 	var qv := VBoxContainer.new()
 	qv.add_theme_constant_override("separation", 6)
@@ -37,7 +36,6 @@ func _init() -> void:
 		qv.add_child(l)
 
 	var diag := PanelContainer.new()
-	diag.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER, HubTheme.RADIUS_MD, 16, 14, 1))
 	add_child(diag)
 	var dv := VBoxContainer.new()
 	dv.add_theme_constant_override("separation", 8)

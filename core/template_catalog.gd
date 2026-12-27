@@ -90,9 +90,14 @@ static func is_compatible_with_version(tpl: Dictionary, engine_version: String) 
 	)
 
 
+static var _cover_cache: Dictionary = {}
+
+
 static func load_cover_texture(image_path: String) -> Texture2D:
 	if image_path.is_empty() or not FileAccess.file_exists(image_path):
 		return null
+	if _cover_cache.has(image_path):
+		return _cover_cache[image_path]
 	var img := Image.new()
 	var lower := image_path.to_lower()
 	var err := ERR_FILE_UNRECOGNIZED
@@ -104,7 +109,27 @@ static func load_cover_texture(image_path: String) -> Texture2D:
 		err = img.load(image_path)
 	if err != OK or img.is_empty():
 		return null
-	return ImageTexture.create_from_image(img)
+	# Keep template cover artwork strictly noir (#0A0A0A / #1F1F1F) with blue (#3B82F6) as the only color accent
+	const COVER_BLUE := Color("#3B82F6")
+	img.convert(Image.FORMAT_RGBA8)
+	var w := img.get_width()
+	var h := img.get_height()
+	for y in h:
+		for x in w:
+			var c := img.get_pixel(x, y)
+			if c.a <= 0.01:
+				continue
+			var lum := 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+			var out_c := HubTheme.NOIR_BLACK
+			if lum >= 0.34:
+				out_c = COVER_BLUE
+			elif lum >= 0.14:
+				out_c = HubTheme.NOIR_CHARCOAL
+			out_c.a = c.a
+			img.set_pixel(x, y, out_c)
+	var tex := ImageTexture.create_from_image(img)
+	_cover_cache[image_path] = tex
+	return tex
 
 
 func _load_and_verify_template(tpl_dir: String) -> Dictionary:

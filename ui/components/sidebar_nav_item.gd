@@ -66,7 +66,7 @@ func refresh_theme() -> void:
 
 func _apply_visuals() -> void:
 	tooltip_text = "%s (%s)" % [_full_label, _shortcut_hint] if not _shortcut_hint.is_empty() else _full_label
-	var icon_color := HubTheme.COLOR_TEXT_PRIMARY if _is_active else HubTheme.COLOR_TEXT_SECONDARY
+	var icon_color := HubTheme.COLOR_ACCENT if _is_active else HubTheme.COLOR_TEXT_SECONDARY
 	icon = HubIcons.get_icon(_icon_name, icon_color)
 
 	if _is_compact:
@@ -82,20 +82,20 @@ func _apply_visuals() -> void:
 
 	var bg := HubTheme.COLOR_BG_ACTIVE if _is_active else Color(0, 0, 0, 0)
 	var border := HubTheme.COLOR_BORDER_STRONG if _is_active else Color(0, 0, 0, 0)
-	var pad_x := 10 if _is_compact else 14
-	var normal_box := HubTheme.make_box(bg, border, HubTheme.RADIUS_SM, pad_x, 8, 1 if _is_active else 0)
+	var pad_x := 10 if _is_compact else 12
+	var normal_box := HubTheme.make_box(bg, border, HubTheme.RADIUS_SM, pad_x, 7, 1 if _is_active else 0)
 	var hover_box := HubTheme.make_box(
 		HubTheme.COLOR_BG_ACTIVE if _is_active else HubTheme.COLOR_BG_HOVER,
 		HubTheme.COLOR_BORDER if not _is_active else HubTheme.COLOR_BORDER_STRONG,
-		HubTheme.RADIUS_SM, pad_x, 8, 1
+		HubTheme.RADIUS_SM, pad_x, 7, 1
 	)
-	var focus_box := HubTheme.make_box(bg, HubTheme.COLOR_ACCENT, HubTheme.RADIUS_SM, pad_x, 8, 2)
+	var focus_box := HubTheme.make_box(bg, HubTheme.COLOR_ACCENT, HubTheme.RADIUS_SM, pad_x, 7, 2)
 	add_theme_stylebox_override("normal", normal_box)
 	add_theme_stylebox_override("hover", hover_box)
 	add_theme_stylebox_override("pressed", hover_box)
 	add_theme_stylebox_override("focus", focus_box)
 	add_theme_color_override("font_color", HubTheme.COLOR_TEXT_PRIMARY if _is_active else HubTheme.COLOR_TEXT_SECONDARY)
-	add_theme_color_override("font_hover_color", Color.WHITE)
+	add_theme_color_override("font_hover_color", HubTheme.COLOR_TEXT_PRIMARY)
 
 
 func _on_pressed() -> void:

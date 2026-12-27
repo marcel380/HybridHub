@@ -58,7 +58,6 @@ func _init() -> void:
 	var insp_card := PanelContainer.new()
 	insp_card.custom_minimum_size = Vector2(300, 0)
 	insp_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	insp_card.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER, HubTheme.RADIUS_MD, 14, 14, 1))
 	split.add_child(insp_card)
 
 	_inspector_box = VBoxContainer.new()
@@ -131,21 +130,15 @@ func _rebuild_inspector() -> void:
 		_inspector_box.add_child(el)
 		return
 
-	var cover_path := str(_selected_tpl.get("cover_path", ""))
-	if not cover_path.is_empty() and FileAccess.file_exists(cover_path):
-		var img := Image.new()
-		var loaded := false
-		if cover_path.to_lower().ends_with(".svg"):
-			loaded = img.load_svg_from_buffer(FileAccess.get_file_as_bytes(cover_path), 1.0) == OK
-		else:
-			loaded = img.load(cover_path) == OK
-		if loaded:
-			var tr := TextureRect.new()
-			tr.texture = ImageTexture.create_from_image(img)
-			tr.custom_minimum_size = Vector2(0, 120)
-			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			_inspector_box.add_child(tr)
+	var preview_frame := PanelContainer.new()
+	preview_frame.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_ELEVATED, HubTheme.COLOR_BORDER, HubTheme.RADIUS_SM, 4, 4, 1))
+	var tr := TextureRect.new()
+	tr.texture = TemplateCatalog.load_cover_texture(str(_selected_tpl.get("cover_path", "")))
+	tr.custom_minimum_size = Vector2(0, 128)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	preview_frame.add_child(tr)
+	_inspector_box.add_child(preview_frame)
 
 	var name_lbl := Label.new()
 	name_lbl.text = str(_selected_tpl.get("name", ""))

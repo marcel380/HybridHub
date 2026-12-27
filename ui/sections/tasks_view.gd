@@ -1,8 +1,8 @@
 class_name TasksView
-extends VBoxContainer
+extends Control
 
 ## Real offline-first local Task Manager persisted to user://hybrid_hub_tasks.json.
-## Supports statuses (To Do / In Progress / Review / Done), priorities, linked files, and comments.
+## Extra actions (creating a task) open a dedicated centered modal window with all fields.
 
 signal status_requested(level: int, message: String)
 
@@ -11,54 +11,42 @@ const TASKS_PATH := "user://hybrid_hub_tasks.json"
 const STATUSES := ["To Do", "In Progress", "Review", "Done"]
 const PRIORITIES := ["Low", "Medium", "High"]
 
+var _pm: ProjectManager = null
+var _team: HybridTeamClient = null
 var _tasks: Array[Dictionary] = []
 var _filter_status: String = "All"
 var _selected_id: String = ""
 var _filter_btns: Dictionary = {}
 var _list_box: VBoxContainer
 var _detail_box: VBoxContainer
-var _title_input: LineEdit
-var _file_input: LineEdit
-var _prio_select: OptionButton
+
+# Dedicated Create Task Modal Window
+var _create_modal: Control
+var _m_card: PanelContainer
+var _m_title: LineEdit
+var _m_desc: TextEdit
+var _m_project: OptionButton
+var _m_file: LineEdit
+var _m_prio: OptionButton
+var _m_status: OptionButton
+var _m_assignee: LineEdit
+var _m_due: LineEdit
+var _m_error: Label
 
 
 func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 10)
 
-	# Quick-add bar
-	var add_row := HBoxContainer.new()
-	add_row.add_theme_constant_override("separation", 8)
-	add_child(add_row)
+	var main := VBoxContainer.new()
+	main.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	main.add_theme_constant_override("separation", 12)
+	add_child(main)
 
-	_title_input = LineEdit.new()
-	_title_input.placeholder_text = "Nueva tarea (ej. Ajustar cámara 2D)..."
-	_title_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_row.add_child(_title_input)
-
-	_file_input = LineEdit.new()
-	_file_input.placeholder_text = "Escena / archivo (opcional)"
-	_file_input.custom_minimum_size = Vector2(180, 0)
-	add_row.add_child(_file_input)
-
-	_prio_select = OptionButton.new()
-	for p in PRIORITIES:
-		_prio_select.add_item(p)
-	_prio_select.select(1)
-	add_row.add_child(_prio_select)
-
-	var add_btn := Button.new()
-	add_btn.text = "+ Añadir"
-	add_btn.theme_type_variation = &"PrimaryButton"
-	add_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	add_btn.pressed.connect(_add_task)
-	add_row.add_child(add_btn)
-
-	# Status filters
+	# Clean Toolbar: Status Filters (left) + "+ New Task" Modal Trigger (right)
 	var fbar := HBoxContainer.new()
 	fbar.add_theme_constant_override("separation", 6)
-	add_child(fbar)
+	main.add_child(fbar)
 	for st in ["All", "To Do", "In Progress", "Review", "Done"]:
 		var fb := Button.new()
 		fb.text = HubI18n.t("all") if st == "All" else st
@@ -70,12 +58,23 @@ func _init() -> void:
 		fbar.add_child(fb)
 		_filter_btns[st] = fb
 
-	# Split: Task list + Detail/Comments drawer
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fbar.add_child(sp)
+
+	var new_btn := Button.new()
+	new_btn.text = "+ Nueva tarea"
+	new_btn.theme_type_variation = &"PrimaryButton"
+	new_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	new_btn.pressed.connect(open_create_modal)
+	fbar.add_child(new_btn)
+
+	# Split: Task list (left) + Task Detail & Comments Drawer (right)
 	var split := HBoxContainer.new()
 	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.add_theme_constant_override("separation", 12)
-	add_child(split)
+	main.add_child(split)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -89,17 +88,33 @@ func _init() -> void:
 	scroll.add_child(_list_box)
 
 	var detail_card := PanelContainer.new()
-	detail_card.custom_minimum_size = Vector2(300, 0)
+	detail_card.custom_minimum_size = Vector2(310, 0)
 	detail_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_card.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER, HubTheme.RADIUS_MD, 14, 12, 1))
 	split.add_child(detail_card)
 
-	_detail_box = VBoxContainer.new()
-	_detail_box.add_theme_constant_override("separation", 8)
-	detail_card.add_child(_detail_box)
+	var dscroll := ScrollContainer.new()
+	dscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	detail_card.add_child(dscroll)
 
+	_detail_box = VBoxContainer.new()
+	_detail_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_detail_box.add_theme_constant_override("separation", 8)
+	dscroll.add_child(_detail_box)
+
+	_build_create_modal()
 	_load_tasks()
 	_refresh()
+
+
+func bind_manager(pm: ProjectManager, team_client: HybridTeamClient = null) -> void:
+	_pm = pm
+	_team = team_client
+
+
+func has_open_modal() -> bool:
+	return _create_modal.visible
 
 
 func get_section_title() -> String:
@@ -114,6 +129,197 @@ func apply_locale() -> void:
 
 func on_activated() -> void:
 	_refresh()
+
+
+func open_create_modal() -> void:
+	_m_title.text = ""
+	_m_desc.text = ""
+	_m_file.text = ""
+	_m_assignee.text = str(HubConfigStore.instance().get_value("team_username", "")) if HubConfigStore.instance() else ""
+	_m_due.text = ""
+	_m_prio.select(1)
+	_m_status.select(0)
+	_m_error.visible = false
+
+	_m_project.clear()
+	_m_project.add_item("General (Sin proyecto)")
+	if _pm != null:
+		for p in _pm.list_projects():
+			_m_project.add_item(str(p.get("name", "")))
+	_m_project.select(0)
+
+	_m_card.add_theme_stylebox_override("panel", HubTheme.make_modal_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER_STRONG, HubTheme.RADIUS_LG, 20, 18, 1))
+	_create_modal.visible = true
+	if DisplayServer.get_name() != "headless":
+		_create_modal.modulate.a = 0.0
+		create_tween().tween_property(_create_modal, "modulate:a", 1.0, 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_m_title.grab_focus()
+
+
+func close_create_modal() -> void:
+	_create_modal.visible = false
+
+
+func _build_create_modal() -> void:
+	_create_modal = Control.new()
+	_create_modal.visible = false
+	_create_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_create_modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_create_modal)
+
+	var bg := ColorRect.new()
+	bg.color = Color(0.1, 0.1, 0.1, 0.45)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	_create_modal.add_child(bg)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_create_modal.add_child(center)
+
+	_m_card = PanelContainer.new()
+	_m_card.custom_minimum_size = Vector2(560, 480)
+	_m_card.add_theme_stylebox_override("panel", HubTheme.make_modal_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER_STRONG, HubTheme.RADIUS_LG, 20, 18, 1))
+	center.add_child(_m_card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	_m_card.add_child(v)
+
+	var hdr := HBoxContainer.new()
+	v.add_child(hdr)
+	var htitle := Label.new()
+	htitle.text = "Nueva tarea"
+	htitle.add_theme_font_size_override("font_size", 16)
+	htitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(htitle)
+	var close_x := Button.new()
+	close_x.text = HubI18n.t("close")
+	close_x.pressed.connect(close_create_modal)
+	hdr.add_child(close_x)
+
+	v.add_child(HSeparator.new())
+
+	_m_title = _add_line(v, "Título *", "Ej. Ajustar salto y cámara del jugador")
+
+	v.add_child(_lbl("Descripción"))
+	_m_desc = TextEdit.new()
+	_m_desc.placeholder_text = "Detalles, objetivos y pasos a comprobar..."
+	_m_desc.custom_minimum_size = Vector2(0, 74)
+	_m_desc.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	v.add_child(_m_desc)
+
+	var row1 := HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 10)
+	v.add_child(row1)
+
+	var pcol := VBoxContainer.new()
+	pcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pcol.add_theme_constant_override("separation", 3)
+	pcol.add_child(_lbl("Proyecto"))
+	_m_project = OptionButton.new()
+	pcol.add_child(_m_project)
+	row1.add_child(pcol)
+
+	var fcol := VBoxContainer.new()
+	fcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fcol.add_theme_constant_override("separation", 3)
+	_m_file = _add_line(fcol, "Escena / Archivo vinculado", "scenes/main.tscn")
+	row1.add_child(fcol)
+
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 10)
+	v.add_child(row2)
+
+	var pr_col := VBoxContainer.new()
+	pr_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pr_col.add_theme_constant_override("separation", 3)
+	pr_col.add_child(_lbl("Prioridad"))
+	_m_prio = OptionButton.new()
+	for p in PRIORITIES:
+		_m_prio.add_item(p)
+	pr_col.add_child(_m_prio)
+	row2.add_child(pr_col)
+
+	var st_col := VBoxContainer.new()
+	st_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	st_col.add_theme_constant_override("separation", 3)
+	st_col.add_child(_lbl("Estado inicial"))
+	_m_status = OptionButton.new()
+	for s in STATUSES:
+		_m_status.add_item(s)
+	st_col.add_child(_m_status)
+	row2.add_child(st_col)
+
+	var row3 := HBoxContainer.new()
+	row3.add_theme_constant_override("separation", 10)
+	v.add_child(row3)
+
+	var a_col := VBoxContainer.new()
+	a_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	a_col.add_theme_constant_override("separation", 3)
+	_m_assignee = _add_line(a_col, "Asignado a", "Nombre o miembro del equipo")
+	row3.add_child(a_col)
+
+	var d_col := VBoxContainer.new()
+	d_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	d_col.add_theme_constant_override("separation", 3)
+	_m_due = _add_line(d_col, "Fecha límite (opcional)", "YYYY-MM-DD")
+	row3.add_child(d_col)
+
+	_m_error = Label.new()
+	_m_error.visible = false
+	_m_error.add_theme_font_size_override("font_size", 11)
+	_m_error.add_theme_color_override("font_color", HubTheme.COLOR_ERROR)
+	v.add_child(_m_error)
+
+	v.add_child(HSeparator.new())
+
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	foot.add_theme_constant_override("separation", 8)
+	v.add_child(foot)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = HubI18n.t("cancel")
+	cancel_btn.pressed.connect(close_create_modal)
+	foot.add_child(cancel_btn)
+
+	var create_btn := Button.new()
+	create_btn.text = "Crear tarea"
+	create_btn.theme_type_variation = &"PrimaryButton"
+	create_btn.pressed.connect(_submit_create_modal)
+	foot.add_child(create_btn)
+
+
+func _submit_create_modal() -> void:
+	var title := _m_title.text.strip_edges()
+	if title.is_empty():
+		_m_error.text = "El título de la tarea es obligatorio."
+		_m_error.visible = true
+		return
+	var tid := "task_%d" % Time.get_ticks_usec()
+	var proj_label := _m_project.get_item_text(_m_project.selected) if _m_project.selected > 0 else ""
+	_tasks.push_front({
+		"id": tid,
+		"title": title,
+		"description": _m_desc.text.strip_edges(),
+		"project": proj_label,
+		"file": _m_file.text.strip_edges(),
+		"priority": PRIORITIES[clampi(_m_prio.selected, 0, PRIORITIES.size() - 1)],
+		"status": STATUSES[clampi(_m_status.selected, 0, STATUSES.size() - 1)],
+		"assignee": _m_assignee.text.strip_edges(),
+		"due_date": _m_due.text.strip_edges(),
+		"comments": [],
+	})
+	_selected_id = tid
+	_save_tasks()
+	if _team != null:
+		_team.queue_operation("task.create", {"id": tid, "title": title, "project": proj_label})
+		_team.record_activity("TASK", "Tarea creada: '%s'" % title)
+	close_create_modal()
+	_refresh()
+	status_requested.emit(StatusBanner.Level.SUCCESS, "Tarea '%s' creada." % title)
 
 
 func _load_tasks() -> void:
@@ -138,27 +344,6 @@ func _save_tasks() -> void:
 		f.close()
 
 
-func _add_task() -> void:
-	var title := _title_input.text.strip_edges()
-	if title.is_empty():
-		status_requested.emit(StatusBanner.Level.WARNING, "Escribe un título para la tarea.")
-		return
-	var tid := "task_%d" % Time.get_ticks_usec()
-	_tasks.push_front({
-		"id": tid,
-		"title": title,
-		"status": "To Do",
-		"priority": PRIORITIES[clampi(_prio_select.selected, 0, PRIORITIES.size() - 1)],
-		"file": _file_input.text.strip_edges(),
-		"comments": [],
-	})
-	_title_input.text = ""
-	_file_input.text = ""
-	_selected_id = tid
-	_save_tasks()
-	_refresh()
-
-
 func _refresh() -> void:
 	for st in _filter_btns:
 		(_filter_btns[st] as Button).theme_type_variation = &"PrimaryButton" if st == _filter_status else &""
@@ -173,12 +358,10 @@ func _refresh() -> void:
 			visible_tasks.append(t)
 
 	if visible_tasks.is_empty():
-		var el := Label.new()
-		el.text = "Sin tareas aquí. Añade una tarea arriba (se guarda localmente para trabajar offline)."
-		el.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		el.add_theme_font_size_override("font_size", 12)
-		el.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY)
-		_list_box.add_child(el)
+		var empty := EmptyStatePanel.new()
+		empty.configure("tasks", "Sin tareas todavía", "Pulsa '+ Nueva tarea' para abrir la ventana de creación con todos los campos.", "+ Nueva tarea")
+		empty.primary_action_pressed.connect(open_create_modal)
+		_list_box.add_child(empty)
 	else:
 		if _selected_id.is_empty():
 			_selected_id = str(visible_tasks[0]["id"])
@@ -186,7 +369,7 @@ func _refresh() -> void:
 			var tid := str(t["id"])
 			var selected := (tid == _selected_id)
 			var card := PanelContainer.new()
-			card.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_ELEVATED if selected else HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_ACCENT if selected else HubTheme.COLOR_BORDER, HubTheme.RADIUS_MD, 12, 9, 1))
+			card.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_ACTIVE if selected else HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER_STRONG if selected else HubTheme.COLOR_BORDER, HubTheme.RADIUS_MD, 12, 9, 2 if selected else 1))
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 8)
 			card.add_child(row)
@@ -197,11 +380,15 @@ func _refresh() -> void:
 			tl.text = "[%s] %s" % [str(t.get("status", "To Do")), str(t.get("title", ""))]
 			tl.add_theme_font_size_override("font_size", 13)
 			v.add_child(tl)
-			var meta := "Prioridad: %s" % str(t.get("priority", "Medium"))
+			var parts: Array[String] = ["Prio: " + str(t.get("priority", "Medium"))]
+			if not str(t.get("project", "")).is_empty():
+				parts.append(str(t["project"]))
+			if not str(t.get("assignee", "")).is_empty():
+				parts.append("@" + str(t["assignee"]))
 			if not str(t.get("file", "")).is_empty():
-				meta += "  |  " + str(t["file"])
+				parts.append(str(t["file"]))
 			var ml := Label.new()
-			ml.text = meta
+			ml.text = "  |  ".join(parts)
 			ml.add_theme_font_size_override("font_size", 11)
 			ml.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY)
 			v.add_child(ml)
@@ -209,13 +396,11 @@ func _refresh() -> void:
 
 			var step_btn := Button.new()
 			step_btn.text = "Avanzar"
-			step_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			step_btn.pressed.connect(func() -> void: _cycle_status(tid))
 			row.add_child(step_btn)
 
 			var sel_btn := Button.new()
 			sel_btn.text = "Ver"
-			sel_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			sel_btn.pressed.connect(func() -> void:
 				_selected_id = tid
 				_refresh()
@@ -245,7 +430,7 @@ func _rebuild_detail() -> void:
 
 	if current.is_empty():
 		var hint := Label.new()
-		hint.text = "Selecciona una tarea para ver comentarios o cambiar su estado."
+		hint.text = "Selecciona una tarea para inspeccionar su descripción, proyecto, archivo y comentarios."
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.add_theme_font_size_override("font_size", 12)
 		hint.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY)
@@ -259,12 +444,29 @@ func _rebuild_detail() -> void:
 	tl.add_theme_font_size_override("font_size", 14)
 	_detail_box.add_child(tl)
 
+	var desc_txt := str(current.get("description", ""))
+	if not desc_txt.is_empty():
+		var dl := Label.new()
+		dl.text = desc_txt
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.add_theme_font_size_override("font_size", 12)
+		_detail_box.add_child(dl)
+
 	var ml := Label.new()
-	ml.text = "Estado: %s  |  Prioridad: %s\nArchivo: %s" % [str(current["status"]), str(current["priority"]), str(current.get("file", "")) if not str(current.get("file", "")).is_empty() else "—"]
+	ml.text = "Estado: %s  |  Prioridad: %s\nProyecto: %s\nArchivo: %s\nAsignado: %s  |  Límite: %s" % [
+		str(current.get("status", "To Do")),
+		str(current.get("priority", "Medium")),
+		str(current.get("project", "")) if not str(current.get("project", "")).is_empty() else "—",
+		str(current.get("file", "")) if not str(current.get("file", "")).is_empty() else "—",
+		str(current.get("assignee", "")) if not str(current.get("assignee", "")).is_empty() else "—",
+		str(current.get("due_date", "")) if not str(current.get("due_date", "")).is_empty() else "—",
+	]
+	ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ml.add_theme_font_size_override("font_size", 11)
 	ml.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY)
 	_detail_box.add_child(ml)
 
+	_detail_box.add_child(HSeparator.new())
 	var comments: Array = current.get("comments", [])
 	for c in comments:
 		var cp := PanelContainer.new()
@@ -323,3 +525,19 @@ func _cycle_status(tid: String) -> void:
 			break
 	_save_tasks()
 	_refresh()
+
+
+func _lbl(txt: String) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_size_override("font_size", 11)
+	l.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY)
+	return l
+
+
+func _add_line(parent: VBoxContainer, lbl_txt: String, ph: String) -> LineEdit:
+	parent.add_child(_lbl(lbl_txt))
+	var le := LineEdit.new()
+	le.placeholder_text = ph
+	parent.add_child(le)
+	return le

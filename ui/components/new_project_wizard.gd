@@ -25,6 +25,7 @@ var _selected_category: String = "All"
 var _engine_entries: Array[Dictionary] = []
 var _created_project: Dictionary = {}
 
+var _modal_card: PanelContainer
 var _title_label: Label
 var _engine_lbl: Label
 var _engine_select: OptionButton
@@ -69,17 +70,17 @@ func _init() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(920, 580)
-	card.add_theme_stylebox_override(
+	_modal_card = PanelContainer.new()
+	_modal_card.custom_minimum_size = Vector2(920, 580)
+	_modal_card.add_theme_stylebox_override(
 		"panel",
-		HubTheme.make_box(HubTheme.COLOR_BG_ELEVATED, HubTheme.COLOR_BORDER_STRONG, HubTheme.RADIUS_LG, 20, 18, 1)
+		HubTheme.make_modal_box(HubTheme.COLOR_BG_ELEVATED, HubTheme.COLOR_BORDER_STRONG, HubTheme.RADIUS_LG, 20, 18, 1)
 	)
-	center.add_child(card)
+	center.add_child(_modal_card)
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 12)
-	card.add_child(root_vbox)
+	_modal_card.add_child(root_vbox)
 
 	# --- Top Header Bar: Title + Engine Selector + Category Filter ---
 	var header := HBoxContainer.new()
@@ -168,7 +169,6 @@ func _init() -> void:
 	var right_panel := PanelContainer.new()
 	right_panel.custom_minimum_size = Vector2(280, 0)
 	right_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_panel.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER, HubTheme.RADIUS_MD, 14, 14, 1))
 	_body_split.add_child(right_panel)
 
 	var form := VBoxContainer.new()
@@ -312,6 +312,7 @@ func apply_locale() -> void:
 
 
 func open_wizard(preselected_template_id: String = "") -> void:
+	_modal_card.add_theme_stylebox_override("panel", HubTheme.make_modal_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER_STRONG, HubTheme.RADIUS_LG, 20, 18, 1))
 	_stage = Stage.UNIFIED
 	_selected_template_id = preselected_template_id
 	_selected_category = "All"
@@ -333,6 +334,9 @@ func open_wizard(preselected_template_id: String = "") -> void:
 	_populate_engines()
 	_set_category("All")
 	visible = true
+	if DisplayServer.get_name() != "headless":
+		modulate.a = 0.0
+		create_tween().tween_property(self, "modulate:a", 1.0, 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_name_edit.grab_focus()
 
 

@@ -53,7 +53,7 @@ func show_message(level: Level, message: String) -> void:
 			border = HubTheme.COLOR_SUCCESS
 			tag = "SAVED"
 		Level.WARNING:
-			bg = Color(0.96, 0.62, 0.04, 0.14)
+			bg = HubTheme.COLOR_WARNING_BG
 			border = HubTheme.COLOR_WARNING
 			tag = "WARNING"
 		Level.ERROR:

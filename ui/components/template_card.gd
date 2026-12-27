@@ -31,12 +31,15 @@ func _build(tpl: Dictionary, compatible: bool, is_selected: bool) -> void:
 	vbox.add_theme_constant_override("separation", 6)
 	add_child(vbox)
 
+	var cover_frame := PanelContainer.new()
+	cover_frame.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_ELEVATED, HubTheme.COLOR_BORDER, HubTheme.RADIUS_SM, 2, 2, 1))
 	var cover := TextureRect.new()
 	cover.texture = TemplateCatalog.load_cover_texture(str(tpl.get("cover_path", "")))
 	cover.custom_minimum_size = Vector2(0, 82)
 	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	vbox.add_child(cover)
+	cover_frame.add_child(cover)
+	vbox.add_child(cover_frame)
 
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)

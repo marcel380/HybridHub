@@ -19,7 +19,6 @@ func _init() -> void:
 	add_theme_constant_override("separation", 12)
 
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER, HubTheme.RADIUS_MD, 18, 16, 1))
 	add_child(card)
 
 	var v := VBoxContainer.new()

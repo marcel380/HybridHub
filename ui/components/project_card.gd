@@ -33,12 +33,15 @@ func _build_row(proj: Dictionary) -> void:
 	hbox.add_theme_constant_override("separation", 12)
 	add_child(hbox)
 
+	var thumb_frame := PanelContainer.new()
+	thumb_frame.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_ELEVATED, HubTheme.COLOR_BORDER, HubTheme.RADIUS_SM, 2, 2, 1))
 	var thumb := TextureRect.new()
 	thumb.texture = TemplateCatalog.load_cover_texture(str(proj.get("cover_path", "")))
-	thumb.custom_minimum_size = Vector2(76, 46)
+	thumb.custom_minimum_size = Vector2(72, 44)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	hbox.add_child(thumb)
+	thumb_frame.add_child(thumb)
+	hbox.add_child(thumb_frame)
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -61,7 +64,7 @@ func _build_row(proj: Dictionary) -> void:
 		ver_text = str(proj.get("engine_display", ""))
 	else:
 		ver_text = "v" + ver_text
-	top.add_child(_make_pill(ver_text, HubTheme.COLOR_ACCENT if eng_ready else HubTheme.COLOR_WARNING, HubTheme.COLOR_ACCENT_SOFT if eng_ready else Color(0.92, 0.70, 0.03, 0.14)))
+	top.add_child(_make_pill(ver_text, HubTheme.COLOR_ACCENT if eng_ready else HubTheme.COLOR_WARNING, HubTheme.COLOR_ACCENT_SOFT if eng_ready else HubTheme.COLOR_WARNING_BG))
 
 	var path_lbl := Label.new()
 	var date_str := _format_date(str(proj.get("last_opened", "")))
@@ -109,12 +112,15 @@ func _build_card(proj: Dictionary) -> void:
 	vbox.add_theme_constant_override("separation", 8)
 	add_child(vbox)
 
+	var cover_frame := PanelContainer.new()
+	cover_frame.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_ELEVATED, HubTheme.COLOR_BORDER, HubTheme.RADIUS_SM, 2, 2, 1))
 	var cover := TextureRect.new()
 	cover.texture = TemplateCatalog.load_cover_texture(str(proj.get("cover_path", "")))
 	cover.custom_minimum_size = Vector2(0, 96)
 	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	vbox.add_child(cover)
+	cover_frame.add_child(cover)
+	vbox.add_child(cover_frame)
 
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 6)

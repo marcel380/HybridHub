@@ -163,11 +163,14 @@ func _build_available(rel: Dictionary, already_installed: bool, busy: bool) -> v
 
 static func _channel_badge(channel: String) -> PanelContainer:
 	var fg := HubTheme.COLOR_SUCCESS
+	var bg := HubTheme.COLOR_SUCCESS_BG
 	if channel == "Preview":
 		fg = HubTheme.COLOR_WARNING
+		bg = HubTheme.COLOR_WARNING_BG
 	elif channel == "Dev":
-		fg = Color("#A78BFA")
-	return _badge(channel, fg, Color(fg.r, fg.g, fg.b, 0.12))
+		fg = HubTheme.COLOR_DEV
+		bg = Color(fg.r, fg.g, fg.b, 0.13)
+	return _badge(channel, fg, bg)
 
 
 static func _badge(text_val: String, fg: Color, bg: Color) -> PanelContainer:

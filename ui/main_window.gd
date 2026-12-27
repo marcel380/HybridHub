@@ -44,6 +44,8 @@ var _new_project_wizard: NewProjectWizard
 var _import_project_modal: ImportProjectModal
 var _version_manager: EngineVersionManager
 var _project_manager: ProjectManager
+var _team_client: HybridTeamClient
+var _team_status_btn: Button
 
 var _nav_buttons: Dictionary = {}
 var _sections: Dictionary = {}
@@ -67,6 +69,13 @@ func _ready() -> void:
 	_project_manager = ProjectManager.new()
 	_project_manager.bind_version_manager(_version_manager)
 	add_child(_project_manager)
+
+	_team_client = HybridTeamClient.new()
+	add_child(_team_client)
+	_team_client.connection_changed.connect(_on_team_connection_changed)
+	_team_client.conflict_detected.connect(func(pname: String, files: Array[String]) -> void:
+		show_status(StatusBanner.Level.WARNING, "Conflicto en '%s': %s" % [pname, ", ".join(files)])
+	)
 
 	_build_shell()
 	_build_sections()
@@ -113,14 +122,14 @@ func _build_shell() -> void:
 	side_vbox.add_theme_constant_override("separation", 12)
 	_sidebar.add_child(side_vbox)
 
-	# Brand header
+	# Brand header with Hybrid Hub identity logo
 	var brand_row := HBoxContainer.new()
 	brand_row.add_theme_constant_override("separation", 10)
 	side_vbox.add_child(brand_row)
 
 	var logo := TextureRect.new()
-	logo.texture = _load_logo_texture()
-	logo.custom_minimum_size = Vector2(30, 30)
+	logo.texture = HubIcons.get_icon("brand_logo", HubTheme.NOIR_SILVER)
+	logo.custom_minimum_size = Vector2(28, 28)
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	brand_row.add_child(logo)
@@ -174,10 +183,19 @@ func _build_shell() -> void:
 			nav_list.add_child(nav_btn)
 			_nav_buttons[item["id"]] = nav_btn
 
-	# Subtle collapse button at bottom
+	# Sidebar Footer: Hybrid Team Connection Status Pill + Collapse Toggle
 	var footer_row := HBoxContainer.new()
-	footer_row.alignment = BoxContainer.ALIGNMENT_END
+	footer_row.add_theme_constant_override("separation", 6)
 	side_vbox.add_child(footer_row)
+
+	_team_status_btn = Button.new()
+	_team_status_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_team_status_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_team_status_btn.text = "Team: LOCAL"
+	_team_status_btn.tooltip_text = "Estado de conexión de Hybrid Team (clic para abrir)"
+	_team_status_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_team_status_btn.pressed.connect(func() -> void: select_section("team"))
+	footer_row.add_child(_team_status_btn)
 
 	_collapse_btn = Button.new()
 	_collapse_btn.theme_type_variation = &"IconButton"
@@ -245,7 +263,11 @@ func _build_shell() -> void:
 	_new_project_wizard.navigate_requested.connect(select_section)
 	_new_project_wizard.status_requested.connect(show_status)
 	_new_project_wizard.closed.connect(_restore_modal_focus)
-	_new_project_wizard.project_created.connect(func(_p: Dictionary) -> void: select_section("projects"))
+	_new_project_wizard.project_created.connect(func(p: Dictionary) -> void:
+		if _team_client != null:
+			_team_client.record_activity("PROJECT", "Proyecto creado: '%s'" % str(p.get("name", "")))
+		select_section("projects")
+	)
 	add_child(_new_project_wizard)
 
 	_import_project_modal = ImportProjectModal.new()
@@ -268,10 +290,11 @@ func _build_sections() -> void:
 	var projects_view := ProjectsView.new()
 	projects_view.bind_manager(_project_manager, _version_manager)
 	var team_view := TeamView.new()
-	team_view.bind_manager(_project_manager)
+	team_view.bind_managers(_project_manager, _team_client)
 	var activity_view := ActivityView.new()
-	activity_view.bind_managers(_project_manager, _version_manager)
+	activity_view.bind_managers(_project_manager, _version_manager, _team_client)
 	var tasks_view := TasksView.new()
+	tasks_view.bind_manager(_project_manager, _team_client)
 	var installs_view := InstallsView.new()
 	installs_view.bind_manager(_version_manager)
 	var templates_view := TemplatesView.new()
@@ -319,6 +342,8 @@ func select_section(section_id: String) -> void:
 		return
 
 	_active_section_id = section_id
+	if _status_banner.visible and _status_banner.get_level() != StatusBanner.Level.LOADING:
+		_status_banner.hide_banner()
 	for id in _sections:
 		(_sections[id] as Control).visible = (id == section_id)
 
@@ -332,7 +357,21 @@ func select_section(section_id: String) -> void:
 	if active_view.has_method("on_activated"):
 		active_view.call("on_activated")
 
+	if DisplayServer.get_name() != "headless":
+		active_view.modulate.a = 0.0
+		create_tween().tween_property(active_view, "modulate:a", 1.0, 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
 	HubConfigStore.instance().set_last_section(section_id)
+
+
+func get_team_client() -> HybridTeamClient:
+	return _team_client
+
+
+func _on_team_connection_changed(label: String, detail: String) -> void:
+	if _team_status_btn != null:
+		_team_status_btn.text = "Team: " + label
+		_team_status_btn.tooltip_text = detail
 
 
 func get_active_section_id() -> String:
@@ -465,6 +504,9 @@ func _apply_sidebar_panel_style() -> void:
 func _apply_sidebar_mode(compact: bool) -> void:
 	_sidebar.custom_minimum_size.x = SIDEBAR_COMPACT_WIDTH if compact else SIDEBAR_EXPANDED_WIDTH
 	_brand_text_box.visible = not compact
+	if _team_status_btn != null:
+		_team_status_btn.visible = not compact
+	_collapse_btn.text = ""
 	_collapse_btn.icon = HubIcons.get_icon("expand" if compact else "collapse", HubTheme.COLOR_TEXT_SECONDARY)
 	for gl_item in _group_labels:
 		(gl_item["label"] as Label).visible = not compact
@@ -473,20 +515,23 @@ func _apply_sidebar_mode(compact: bool) -> void:
 
 
 func _on_settings_changed(settings: Dictionary) -> void:
-	theme = HubTheme.build(str(settings.get("theme_name", "Graphite Dark")))
+	theme = HubTheme.build(str(settings.get("theme_name", "Noir Monochrome")))
 	layout_direction = Control.LAYOUT_DIRECTION_RTL if HubI18n.is_rtl(str(settings.get("language", "es"))) else Control.LAYOUT_DIRECTION_LTR
 	_app_bg.color = HubTheme.COLOR_BG_APP
 	_apply_sidebar_panel_style()
 	_apply_sidebar_mode(bool(settings.get("compact_sidebar", false)))
 
 	for gl_item in _group_labels:
-		(gl_item["label"] as Label).text = HubI18n.t(str(gl_item["key"]))
+		var gl: Label = gl_item["label"]
+		gl.text = HubI18n.t(str(gl_item["key"]))
+		gl.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_MUTED)
 	for grp in NAV_GROUPS:
 		for item in grp["items"]:
 			var btn: SidebarNavItem = _nav_buttons[item["id"]]
 			btn.set_label(HubI18n.t(item["key"]))
 			btn.refresh_theme()
 
+	_refresh_btn.icon = HubIcons.get_icon("refresh", HubTheme.COLOR_TEXT_SECONDARY)
 	_refresh_btn.tooltip_text = HubI18n.t("refresh")
 	for sec_id in _sections:
 		var view: Control = _sections[sec_id]
@@ -516,12 +561,44 @@ func _restore_modal_focus() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if _confirm_dialog.visible:
+			_confirm_dialog.cancel_dialog()
+			return
+		if _info_modal.visible:
+			_info_modal.close_modal()
+			return
+		if _register_modal.visible:
+			_register_modal.close_modal()
+			return
+		if _new_project_wizard.visible:
+			_new_project_wizard.close_wizard()
+			return
+		if _import_project_modal.visible:
+			_import_project_modal.close_modal()
+			return
+		var tv: TasksView = _sections.get("tasks", null) as TasksView
+		if tv != null and tv.has_open_modal():
+			tv.close_create_modal()
+			return
+		var tmv: TeamView = _sections.get("team", null) as TeamView
+		if tmv != null and tmv.has_open_modal():
+			tmv.close_any_modal()
+			return
+
 	if _confirm_dialog.visible or _info_modal.visible or _register_modal.visible or _new_project_wizard.visible or _import_project_modal.visible:
 		return
+	var cur_tv: TasksView = _sections.get("tasks", null) as TasksView
+	var cur_tmv: TeamView = _sections.get("team", null) as TeamView
+	if (cur_tv != null and cur_tv.has_open_modal()) or (cur_tmv != null and cur_tmv.has_open_modal()):
+		return
+
 	if event is InputEventKey and event.pressed and not event.echo and event.ctrl_pressed:
 		match event.keycode:
 			KEY_N:
 				open_new_project_wizard("")
+			KEY_I:
+				open_import_project_modal()
 			KEY_1:
 				select_section("projects")
 			KEY_2:

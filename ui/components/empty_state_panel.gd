@@ -7,6 +7,7 @@ signal primary_action_pressed
 signal secondary_action_pressed
 
 var _card: PanelContainer
+var _badge_panel: PanelContainer
 var _icon_rect: TextureRect
 var _title_label: Label
 var _desc_label: Label
@@ -42,19 +43,19 @@ func _init() -> void:
 	var icon_center := CenterContainer.new()
 	vbox.add_child(icon_center)
 
-	var badge_panel := PanelContainer.new()
-	badge_panel.custom_minimum_size = Vector2(44, 44)
-	badge_panel.add_theme_stylebox_override(
+	_badge_panel = PanelContainer.new()
+	_badge_panel.custom_minimum_size = Vector2(44, 44)
+	_badge_panel.add_theme_stylebox_override(
 		"panel",
 		HubTheme.make_box(HubTheme.COLOR_BG_ELEVATED, HubTheme.COLOR_BORDER, HubTheme.RADIUS_MD, 10, 10, 1)
 	)
-	icon_center.add_child(badge_panel)
+	icon_center.add_child(_badge_panel)
 
 	_icon_rect = TextureRect.new()
 	_icon_rect.custom_minimum_size = Vector2(20, 20)
 	_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	badge_panel.add_child(_icon_rect)
+	_badge_panel.add_child(_icon_rect)
 
 	_title_label = Label.new()
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -125,6 +126,14 @@ func configure(
 	secondary_label: String = "",
 	meta_text: String = ""
 ) -> void:
+	_card.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER, HubTheme.RADIUS_LG, 28, 26, 1))
+	_badge_panel.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_BG_ELEVATED, HubTheme.COLOR_BORDER, HubTheme.RADIUS_MD, 10, 10, 1))
+	_title_label.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_PRIMARY)
+	_desc_label.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY)
+	_meta_label.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_MUTED)
+	_loading_bar.add_theme_stylebox_override("background", HubTheme.make_box(HubTheme.COLOR_BG_INPUT, HubTheme.COLOR_BORDER, 3, 0, 0, 1))
+	_loading_bar.add_theme_stylebox_override("fill", HubTheme.make_box(HubTheme.COLOR_ACCENT, HubTheme.COLOR_ACCENT, 3, 0, 0, 0))
+	_loading_label.add_theme_color_override("font_color", HubTheme.COLOR_ACCENT)
 	var tex := HubIcons.get_icon(icon_name, HubTheme.COLOR_TEXT_SECONDARY)
 	_icon_rect.texture = tex if tex != null else HubIcons.get_icon("projects", HubTheme.COLOR_TEXT_SECONDARY)
 	_title_label.text = title
