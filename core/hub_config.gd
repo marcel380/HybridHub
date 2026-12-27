@@ -16,7 +16,7 @@ const SECTION_RELEASES := "releases"
 
 const VALID_SECTIONS := ["projects", "installs", "downloads", "settings"]
 const VALID_THEMES := ["Graphite Dark", "Midnight Slate"]
-const VALID_LANGUAGES := ["es", "en"]
+const VALID_LANGUAGES := ["es", "en", "fr", "zh", "hi", "ar", "bn", "pt", "ru", "id"]
 const INVALID_PATH_CHARS := ["<", ">", "\"", "|", "?", "*"]
 
 static var _instance: HubConfigStore = null

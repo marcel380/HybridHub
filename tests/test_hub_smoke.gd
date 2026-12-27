@@ -98,6 +98,24 @@ func _run_tests() -> void:
 	main_win.open_confirmation("Confirm Test", "Proceed?", "Yes", true, func() -> void: confirmed_flag[0] = true)
 	_assert(main_win.get_confirm_dialog().visible, "Confirm dialog opens")
 	main_win.get_confirm_dialog().cancel_dialog()
+
+	# 10-language i18n completeness & RTL check
+	_assert(HubI18n.LANGUAGES.size() == 10, "HubI18n provides exactly 10 languages")
+	var base_keys: Array = HubI18n.STRINGS["en"].keys()
+	var missing_keys: Array[String] = []
+	for lang_item in HubI18n.LANGUAGES:
+		var code := str(lang_item["code"])
+		_assert(code in HubConfigStore.VALID_LANGUAGES, "HubConfigStore accepts language: " + code)
+		var table: Dictionary = HubI18n.STRINGS.get(code, {})
+		for k in base_keys:
+			if not table.has(k) or str(table[k]).strip_edges().is_empty():
+				missing_keys.append("%s:%s" % [code, k])
+	_assert(missing_keys.is_empty(), "All 10 languages translate every UI key (%s)" % str(missing_keys))
+	_assert(HubI18n.is_rtl("ar") and not HubI18n.is_rtl("fr"), "RTL detection works for Arabic and LTR for French")
+	_assert(config_node.save_settings({"language": "fr"}) == OK and HubI18n.t("nav_projects") == "Projets", "Switching to French updates translations live")
+	_assert(config_node.save_settings({"language": "zh"}) == OK and HubI18n.t("nav_projects") == "项目", "Switching to Chinese updates translations live")
+	_assert(config_node.save_settings({"language": "ar"}) == OK and main_win.layout_direction == Control.LAYOUT_DIRECTION_RTL, "Switching to Arabic activates RTL layout")
+	config_node.save_settings({"language": "es"})
 	_assert(not main_win.get_confirm_dialog().visible and not confirmed_flag[0], "Confirm dialog cancel does not invoke callback")
 
 	main_win.open_confirmation("Confirm Test", "Proceed?", "Yes", true, func() -> void: confirmed_flag[0] = true)

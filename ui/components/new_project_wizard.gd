@@ -26,6 +26,7 @@ var _engine_entries: Array[Dictionary] = []
 var _created_project: Dictionary = {}
 
 var _title_label: Label
+var _engine_lbl: Label
 var _engine_select: OptionButton
 var _no_engine_banner: PanelContainer
 var _no_engine_label: Label
@@ -35,9 +36,14 @@ var _body_split: HBoxContainer
 var _templates_grid: GridContainer
 var _result_panel: VBoxContainer
 
+var _form_head: Label
+var _name_lbl: Label
 var _name_edit: LineEdit
+var _loc_lbl: Label
 var _location_edit: LineEdit
+var _browse_btn: Button
 var _preview_path_label: Label
+var _renderer_lbl: Label
 var _renderer_select: OptionButton
 var _subfolder_toggle: CheckButton
 var _git_toggle: CheckButton
@@ -100,11 +106,11 @@ func _init() -> void:
 	hspacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(hspacer)
 
-	var eng_lbl := Label.new()
-	eng_lbl.text = HubI18n.t("engine_version") + ":"
-	eng_lbl.add_theme_font_size_override("font_size", 12)
-	eng_lbl.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY)
-	header.add_child(eng_lbl)
+	_engine_lbl = Label.new()
+	_engine_lbl.text = HubI18n.t("engine_version") + ":"
+	_engine_lbl.add_theme_font_size_override("font_size", 12)
+	_engine_lbl.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY)
+	header.add_child(_engine_lbl)
 
 	_engine_select = OptionButton.new()
 	_engine_select.custom_minimum_size = Vector2(220, 0)
@@ -169,20 +175,22 @@ func _init() -> void:
 	form.add_theme_constant_override("separation", 10)
 	right_panel.add_child(form)
 
-	var form_head := Label.new()
-	form_head.text = HubI18n.t("project_settings")
-	form_head.add_theme_font_size_override("font_size", 14)
-	form.add_child(form_head)
+	_form_head = Label.new()
+	_form_head.text = HubI18n.t("project_settings")
+	_form_head.add_theme_font_size_override("font_size", 14)
+	form.add_child(_form_head)
 	form.add_child(HSeparator.new())
 
-	form.add_child(_small_label(HubI18n.t("project_name")))
+	_name_lbl = _small_label(HubI18n.t("project_name"))
+	form.add_child(_name_lbl)
 	_name_edit = LineEdit.new()
 	_name_edit.text = "MiProyecto"
 	_name_edit.placeholder_text = "MyGame"
 	_name_edit.text_changed.connect(func(_t: String) -> void: _update_path_preview())
 	form.add_child(_name_edit)
 
-	form.add_child(_small_label(HubI18n.t("location")))
+	_loc_lbl = _small_label(HubI18n.t("location"))
+	form.add_child(_loc_lbl)
 	var loc_row := HBoxContainer.new()
 	loc_row.add_theme_constant_override("separation", 6)
 	form.add_child(loc_row)
@@ -192,11 +200,11 @@ func _init() -> void:
 	_location_edit.text_changed.connect(func(_t: String) -> void: _update_path_preview())
 	loc_row.add_child(_location_edit)
 
-	var browse_btn := Button.new()
-	browse_btn.text = HubI18n.t("browse")
-	browse_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	browse_btn.pressed.connect(func() -> void: _folder_dialog.popup_centered_ratio(0.65))
-	loc_row.add_child(browse_btn)
+	_browse_btn = Button.new()
+	_browse_btn.text = HubI18n.t("browse")
+	_browse_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_browse_btn.pressed.connect(func() -> void: _folder_dialog.popup_centered_ratio(0.65))
+	loc_row.add_child(_browse_btn)
 
 	_preview_path_label = Label.new()
 	_preview_path_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -204,7 +212,8 @@ func _init() -> void:
 	_preview_path_label.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_MUTED)
 	form.add_child(_preview_path_label)
 
-	form.add_child(_small_label(HubI18n.t("renderer")))
+	_renderer_lbl = _small_label(HubI18n.t("renderer"))
+	form.add_child(_renderer_lbl)
 	_renderer_select = OptionButton.new()
 	for r in ["Forward+", "Mobile", "Compatibility"]:
 		_renderer_select.add_item(r)
@@ -282,6 +291,26 @@ func bind_managers(pm: ProjectManager, vm: EngineVersionManager) -> void:
 	_version_manager = vm
 
 
+func apply_locale() -> void:
+	_title_label.text = HubI18n.t("wizard_title")
+	_engine_lbl.text = HubI18n.t("engine_version") + ":"
+	_form_head.text = HubI18n.t("project_settings")
+	_name_lbl.text = HubI18n.t("project_name")
+	_loc_lbl.text = HubI18n.t("location")
+	_browse_btn.text = HubI18n.t("browse")
+	_renderer_lbl.text = HubI18n.t("renderer")
+	_subfolder_toggle.text = HubI18n.t("create_subfolder")
+	_git_toggle.text = HubI18n.t("init_git")
+	_open_after_toggle.text = HubI18n.t("open_after")
+	_cancel_btn.text = HubI18n.t("cancel")
+	_create_btn.text = HubI18n.t("create_project")
+	_no_engine_label.text = HubI18n.t("no_engine_warn")
+	_go_installs_btn.text = HubI18n.t("go_installs")
+	_folder_dialog.title = HubI18n.t("location")
+	if _cat_buttons.has("All"):
+		(_cat_buttons["All"] as Button).text = HubI18n.t("all")
+
+
 func open_wizard(preselected_template_id: String = "") -> void:
 	_stage = Stage.UNIFIED
 	_selected_template_id = preselected_template_id
@@ -291,11 +320,7 @@ func open_wizard(preselected_template_id: String = "") -> void:
 	_body_split.visible = true
 	_result_panel.visible = false
 
-	_title_label.text = HubI18n.t("wizard_title")
-	_cancel_btn.text = HubI18n.t("cancel")
-	_create_btn.text = HubI18n.t("create_project")
-	_no_engine_label.text = HubI18n.t("no_engine_warn")
-	_go_installs_btn.text = HubI18n.t("go_installs")
+	apply_locale()
 
 	var default_loc := str(HubConfigStore.instance().get_value("projects_dir", HubConfigStore.get_default_projects_dir())) if HubConfigStore.instance() else HubConfigStore.get_default_projects_dir()
 	_location_edit.text = default_loc

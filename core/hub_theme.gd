@@ -69,6 +69,17 @@ static func build(theme_name: String = "") -> Theme:
 	apply_palette(chosen)
 
 	var theme := Theme.new()
+	var sys_font := SystemFont.new()
+	sys_font.font_names = PackedStringArray([
+		"Segoe UI",
+		"Microsoft YaHei UI",
+		"Nirmala UI",
+		"Tahoma",
+		"Arial",
+	])
+	sys_font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	sys_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+	theme.default_font = sys_font
 	theme.default_font_size = 13
 
 	# Labels

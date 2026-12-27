@@ -426,6 +426,7 @@ func _apply_sidebar_mode(compact: bool) -> void:
 
 func _on_settings_changed(settings: Dictionary) -> void:
 	theme = HubTheme.build(str(settings.get("theme_name", "Graphite Dark")))
+	layout_direction = Control.LAYOUT_DIRECTION_RTL if HubI18n.is_rtl(str(settings.get("language", "es"))) else Control.LAYOUT_DIRECTION_LTR
 	_app_bg.color = HubTheme.COLOR_BG_APP
 	_apply_sidebar_panel_style()
 	_apply_sidebar_mode(bool(settings.get("compact_sidebar", false)))
@@ -436,11 +437,16 @@ func _on_settings_changed(settings: Dictionary) -> void:
 		btn.refresh_theme()
 
 	_refresh_btn.tooltip_text = HubI18n.t("refresh")
+	for sec_id in _sections:
+		var view: Control = _sections[sec_id]
+		if view.has_method("apply_locale"):
+			view.call("apply_locale")
+	if _new_project_wizard != null and _new_project_wizard.has_method("apply_locale"):
+		_new_project_wizard.apply_locale()
+
 	var active_view: Control = _sections.get(_active_section_id, null)
 	if active_view:
 		_header_title.text = str(active_view.call("get_section_title")) if active_view.has_method("get_section_title") else _active_section_id.capitalize()
-		if active_view.has_method("apply_locale"):
-			active_view.call("apply_locale")
 
 
 func _on_settings_error(message: String) -> void:

@@ -1,19 +1,30 @@
 class_name SettingsView
 extends VBoxContainer
 
-## Minimalist Settings section: Appearance & Language, Folders, and GitHub Releases source.
+## Minimalist Settings section: Appearance & 10-language selector, Folders, and GitHub Releases source.
 
 signal status_requested(level: int, message: String)
 signal confirm_requested(title: String, body: String, confirm_label: String, destructive: bool, on_confirm: Callable)
 
 const SECTION_ID := "settings"
 
+var _general_title: Label
+var _theme_label: Label
+var _lang_label: Label
 var _theme_select: OptionButton
 var _lang_select: OptionButton
+var _folders_title: Label
+var _projects_lbl: Label
+var _installs_lbl: Label
+var _templates_lbl: Label
+var _downloads_lbl: Label
 var _projects_edit: LineEdit
 var _installs_edit: LineEdit
 var _templates_edit: LineEdit
 var _downloads_edit: LineEdit
+var _github_title: Label
+var _owner_lbl: Label
+var _repo_lbl: Label
 var _github_owner_edit: LineEdit
 var _github_repo_edit: LineEdit
 var _remember_section_toggle: CheckButton
@@ -22,6 +33,7 @@ var _confirm_destructive_toggle: CheckButton
 var _reset_btn: Button
 var _discard_btn: Button
 var _save_btn: Button
+var _syncing: bool = false
 
 
 func _init() -> void:
@@ -43,6 +55,7 @@ func _init() -> void:
 	# 1. Appearance & Language
 	var app_card := _make_card("General")
 	content.add_child(app_card["card"])
+	_general_title = app_card["title"]
 	var app_body: VBoxContainer = app_card["body"]
 
 	var row_tl := HBoxContainer.new()
@@ -53,7 +66,8 @@ func _init() -> void:
 	tbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tbox.add_theme_constant_override("separation", 4)
 	row_tl.add_child(tbox)
-	tbox.add_child(_field_label("Theme / Tema"))
+	_theme_label = _field_label("Theme")
+	tbox.add_child(_theme_label)
 	_theme_select = OptionButton.new()
 	for tn in HubConfigStore.VALID_THEMES:
 		_theme_select.add_item(tn)
@@ -63,10 +77,12 @@ func _init() -> void:
 	lbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbox.add_theme_constant_override("separation", 4)
 	row_tl.add_child(lbox)
-	lbox.add_child(_field_label("Language / Idioma"))
+	_lang_label = _field_label("Language")
+	lbox.add_child(_lang_label)
 	_lang_select = OptionButton.new()
-	_lang_select.add_item("Español", 0)
-	_lang_select.add_item("English", 1)
+	for i in HubI18n.LANGUAGES.size():
+		_lang_select.add_item(str(HubI18n.LANGUAGES[i]["label"]), i)
+	_lang_select.item_selected.connect(_on_language_selected)
 	lbox.add_child(_lang_select)
 
 	_compact_sidebar_toggle = _add_toggle(app_body, "Compact sidebar")
@@ -74,17 +90,27 @@ func _init() -> void:
 	_confirm_destructive_toggle = _add_toggle(app_body, "Confirm before resetting or uninstalling")
 
 	# 2. Folders
-	var dir_card := _make_card("Folders / Carpetas")
+	var dir_card := _make_card("Folders")
 	content.add_child(dir_card["card"])
+	_folders_title = dir_card["title"]
 	var dir_body: VBoxContainer = dir_card["body"]
-	_projects_edit = _add_field(dir_body, "Projects", HubConfigStore.get_default_projects_dir())
-	_installs_edit = _add_field(dir_body, "Engine Installs", HubConfigStore.get_default_editors_dir())
-	_templates_edit = _add_field(dir_body, "Templates", HubConfigStore.get_default_templates_dir())
-	_downloads_edit = _add_field(dir_body, "Downloads Cache", HubConfigStore.get_default_downloads_dir())
+	var f_proj := _add_field(dir_body, "Projects", HubConfigStore.get_default_projects_dir())
+	_projects_lbl = f_proj["label"]
+	_projects_edit = f_proj["edit"]
+	var f_inst := _add_field(dir_body, "Engine Installs", HubConfigStore.get_default_editors_dir())
+	_installs_lbl = f_inst["label"]
+	_installs_edit = f_inst["edit"]
+	var f_tpl := _add_field(dir_body, "Templates", HubConfigStore.get_default_templates_dir())
+	_templates_lbl = f_tpl["label"]
+	_templates_edit = f_tpl["edit"]
+	var f_dl := _add_field(dir_body, "Downloads Cache", HubConfigStore.get_default_downloads_dir())
+	_downloads_lbl = f_dl["label"]
+	_downloads_edit = f_dl["edit"]
 
 	# 3. GitHub Releases (Public HTTPS only, no tokens)
 	var gh_card := _make_card("GitHub Releases (Public HTTPS)")
 	content.add_child(gh_card["card"])
+	_github_title = gh_card["title"]
 	var gh_body: VBoxContainer = gh_card["body"]
 
 	var gh_row := HBoxContainer.new()
@@ -94,12 +120,16 @@ func _init() -> void:
 	var ob := VBoxContainer.new()
 	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gh_row.add_child(ob)
-	_github_owner_edit = _add_field(ob, "Owner", "Optional")
+	var f_owner := _add_field(ob, "Owner", "marcel380")
+	_owner_lbl = f_owner["label"]
+	_github_owner_edit = f_owner["edit"]
 
 	var rb := VBoxContainer.new()
 	rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gh_row.add_child(rb)
-	_github_repo_edit = _add_field(rb, "Repository", "Optional")
+	var f_repo := _add_field(rb, "Repository", "HybridEngine")
+	_repo_lbl = f_repo["label"]
+	_github_repo_edit = f_repo["edit"]
 
 	# Footer actions
 	var footer := HBoxContainer.new()
@@ -133,9 +163,26 @@ func _init() -> void:
 
 
 func apply_locale() -> void:
+	_general_title.text = HubI18n.t("settings_general")
+	_theme_label.text = HubI18n.t("settings_theme")
+	_lang_label.text = HubI18n.t("settings_language")
+	_compact_sidebar_toggle.text = HubI18n.t("settings_compact_sidebar")
+	_remember_section_toggle.text = HubI18n.t("settings_remember_section")
+	_confirm_destructive_toggle.text = HubI18n.t("settings_confirm_destructive")
+	_folders_title.text = HubI18n.t("settings_folders")
+	_projects_lbl.text = HubI18n.t("settings_projects_dir")
+	_installs_lbl.text = HubI18n.t("settings_installs_dir")
+	_templates_lbl.text = HubI18n.t("settings_templates_dir")
+	_downloads_lbl.text = HubI18n.t("settings_downloads_dir")
+	_github_title.text = HubI18n.t("settings_github")
+	_owner_lbl.text = HubI18n.t("settings_owner")
+	_repo_lbl.text = HubI18n.t("settings_repo")
 	_reset_btn.text = HubI18n.t("reset_defaults")
 	_discard_btn.text = HubI18n.t("revert")
 	_save_btn.text = HubI18n.t("save")
+	_syncing = true
+	_lang_select.select(HubI18n.get_language_index(HubI18n.lang()))
+	_syncing = false
 
 
 func get_section_title() -> String:
@@ -149,6 +196,9 @@ func on_activated() -> void:
 
 func sync_from_config() -> void:
 	var store := HubConfigStore.instance()
+	if store == null:
+		return
+	_syncing = true
 	var cfg := store.get_all()
 	_projects_edit.text = str(cfg.get("projects_dir", ""))
 	_installs_edit.text = str(cfg.get("installs_dir", ""))
@@ -162,10 +212,20 @@ func sync_from_config() -> void:
 
 	var t_idx := HubConfigStore.VALID_THEMES.find(str(cfg.get("theme_name", "Graphite Dark")))
 	_theme_select.select(maxi(0, t_idx))
-	_lang_select.select(0 if str(cfg.get("language", "es")) == "es" else 1)
+	_lang_select.select(HubI18n.get_language_index(str(cfg.get("language", "es"))))
+	_syncing = false
+
+
+func _on_language_selected(index: int) -> void:
+	if _syncing or index < 0 or index >= HubI18n.LANGUAGES.size():
+		return
+	var store := HubConfigStore.instance()
+	if store != null:
+		store.save_settings({"language": str(HubI18n.LANGUAGES[index]["code"])})
 
 
 func save_from_inputs() -> Error:
+	var lang_idx := clampi(_lang_select.selected, 0, HubI18n.LANGUAGES.size() - 1)
 	var payload := {
 		"projects_dir": _projects_edit.text,
 		"installs_dir": _installs_edit.text,
@@ -176,8 +236,8 @@ func save_from_inputs() -> Error:
 		"remember_last_section": _remember_section_toggle.button_pressed,
 		"compact_sidebar": _compact_sidebar_toggle.button_pressed,
 		"confirm_destructive": _confirm_destructive_toggle.button_pressed,
-		"theme_name": HubConfigStore.VALID_THEMES[_theme_select.selected],
-		"language": "es" if _lang_select.selected == 0 else "en",
+		"theme_name": HubConfigStore.VALID_THEMES[clampi(_theme_select.selected, 0, HubConfigStore.VALID_THEMES.size() - 1)],
+		"language": str(HubI18n.LANGUAGES[lang_idx]["code"]),
 	}
 	var err := HubConfigStore.instance().save_settings(payload)
 	if err == OK:
@@ -211,19 +271,20 @@ func _make_card(title: String) -> Dictionary:
 	lbl.add_theme_font_size_override("font_size", 14)
 	body.add_child(lbl)
 	body.add_child(HSeparator.new())
-	return {"card": card, "body": body}
+	return {"card": card, "body": body, "title": lbl}
 
 
-func _add_field(parent: VBoxContainer, label_text: String, placeholder: String) -> LineEdit:
+func _add_field(parent: VBoxContainer, label_text: String, placeholder: String) -> Dictionary:
 	var group := VBoxContainer.new()
 	group.add_theme_constant_override("separation", 4)
 	parent.add_child(group)
-	group.add_child(_field_label(label_text))
+	var lbl := _field_label(label_text)
+	group.add_child(lbl)
 	var edit := LineEdit.new()
 	edit.placeholder_text = placeholder
 	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	group.add_child(edit)
-	return edit
+	return {"label": lbl, "edit": edit}
 
 
 func _field_label(text_val: String) -> Label:
