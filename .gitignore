@@ -1,6 +1,10 @@
 # Local agent skills (never redistributed inside app)
 .agents/
 .agent/
+skills-lock.json
+
+# Export outputs
+dist/
 
 # Godot 4+ specific ignores
 .godot/

@@ -196,21 +196,17 @@ func _run_all() -> void:
 	_assert(bool(rem_res["ok"]), "Removed imported project from Hub list")
 	_assert(FileAccess.file_exists(ext_proj_file), "Remove from list NEVER deletes original project files on disk")
 
-	# --- 6. Wizard, Import modal & TemplatesView checks ---
+	# --- 6. Unified New Project Window (templates shown right inside!) & Import modal ---
+	_assert(win.get_section_view("templates") == null, "Templates are hidden from sidebar and shown only on project creation")
 	win.open_new_project_wizard("platformer_2d")
 	var wiz: NewProjectWizard = win.get_new_project_wizard()
-	_assert(wiz.visible and wiz.get_current_stage() == NewProjectWizard.Stage.ENGINE, "NewProjectWizard opens at Stage A (Engine)")
+	_assert(wiz.visible and wiz.get_current_stage() == NewProjectWizard.Stage.UNIFIED, "NewProjectWizard opens directly in unified view")
+	_assert(wiz.get_visible_template_count() == 7, "All 7 verified templates appear immediately inside New Project window")
 	wiz.close_wizard()
 
 	win.open_import_project_modal()
 	_assert(win.get_import_project_modal().visible, "ImportProjectModal opens cleanly")
 	win.get_import_project_modal().close_modal()
-
-	win.select_section("templates")
-	var tv: TemplatesView = win.get_section_view("templates") as TemplatesView
-	tv.select_category("Experimental")
-	tv.select_category("All")
-	_assert(true, "TemplatesView renders and filters verified templates cleanly")
 
 	# --- Cleanup sandbox ---
 	PackageSecurity.remove_dir_recursive(_sandbox_root)

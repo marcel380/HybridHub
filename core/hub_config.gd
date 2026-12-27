@@ -14,7 +14,9 @@ const SECTION_UI := "ui"
 const SECTION_GENERAL := "general"
 const SECTION_RELEASES := "releases"
 
-const VALID_SECTIONS := ["projects", "installs", "templates", "downloads", "settings"]
+const VALID_SECTIONS := ["projects", "installs", "downloads", "settings"]
+const VALID_THEMES := ["Graphite Dark", "Midnight Slate"]
+const VALID_LANGUAGES := ["es", "en"]
 const INVALID_PATH_CHARS := ["<", ">", "\"", "|", "?", "*"]
 
 static var _instance: HubConfigStore = null
@@ -92,8 +94,10 @@ func get_defaults() -> Dictionary:
 		"remember_last_section": true,
 		"confirm_destructive": true,
 		"compact_sidebar": false,
-		"github_owner": "",
-		"github_repo": "",
+		"theme_name": "Graphite Dark",
+		"language": "es",
+		"github_owner": "marcel380",
+		"github_repo": "HybridEngine",
 		"default_engine_id": "",
 	}
 
@@ -122,10 +126,15 @@ func load_settings(path: String = "") -> Error:
 	_data["last_section"] = loaded_section if loaded_section in VALID_SECTIONS else "projects"
 	_data["remember_last_section"] = bool(cfg.get_value(SECTION_UI, "remember_last_section", _data["remember_last_section"]))
 	_data["compact_sidebar"] = bool(cfg.get_value(SECTION_UI, "compact_sidebar", _data["compact_sidebar"]))
-	_data["confirm_destructive"] = bool(cfg.get_value(SECTION_GENERAL, "confirm_destructive", _data["confirm_destructive"]))
 
-	_data["github_owner"] = str(cfg.get_value(SECTION_RELEASES, "github_owner", "")).strip_edges()
-	_data["github_repo"] = str(cfg.get_value(SECTION_RELEASES, "github_repo", "")).strip_edges()
+	var loaded_theme := str(cfg.get_value(SECTION_UI, "theme_name", _data["theme_name"]))
+	_data["theme_name"] = loaded_theme if loaded_theme in VALID_THEMES else "Graphite Dark"
+	var loaded_lang := str(cfg.get_value(SECTION_UI, "language", _data["language"]))
+	_data["language"] = loaded_lang if loaded_lang in VALID_LANGUAGES else "es"
+
+	_data["confirm_destructive"] = bool(cfg.get_value(SECTION_GENERAL, "confirm_destructive", _data["confirm_destructive"]))
+	_data["github_owner"] = str(cfg.get_value(SECTION_RELEASES, "github_owner", _data["github_owner"])).strip_edges()
+	_data["github_repo"] = str(cfg.get_value(SECTION_RELEASES, "github_repo", _data["github_repo"])).strip_edges()
 	_data["default_engine_id"] = str(cfg.get_value(SECTION_RELEASES, "default_engine_id", "")).strip_edges()
 
 	settings_changed.emit(get_all())
@@ -174,6 +183,11 @@ func save_settings(new_values: Dictionary) -> Error:
 	merged["github_repo"] = str(merged.get("github_repo", "")).strip_edges()
 	merged["default_engine_id"] = str(merged.get("default_engine_id", "")).strip_edges()
 
+	var tname := str(merged.get("theme_name", "Graphite Dark"))
+	merged["theme_name"] = tname if tname in VALID_THEMES else "Graphite Dark"
+	var lang := str(merged.get("language", "es"))
+	merged["language"] = lang if lang in VALID_LANGUAGES else "es"
+
 	var validation_error := validate_settings(merged)
 	if not validation_error.is_empty():
 		settings_error.emit(validation_error)
@@ -187,6 +201,8 @@ func save_settings(new_values: Dictionary) -> Error:
 	cfg.set_value(SECTION_UI, "last_section", merged["last_section"])
 	cfg.set_value(SECTION_UI, "remember_last_section", bool(merged["remember_last_section"]))
 	cfg.set_value(SECTION_UI, "compact_sidebar", bool(merged["compact_sidebar"]))
+	cfg.set_value(SECTION_UI, "theme_name", merged["theme_name"])
+	cfg.set_value(SECTION_UI, "language", merged["language"])
 	cfg.set_value(SECTION_GENERAL, "confirm_destructive", bool(merged["confirm_destructive"]))
 	cfg.set_value(SECTION_RELEASES, "github_owner", merged["github_owner"])
 	cfg.set_value(SECTION_RELEASES, "github_repo", merged["github_repo"])

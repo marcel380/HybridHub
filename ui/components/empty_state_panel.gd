@@ -1,13 +1,13 @@
 class_name EmptyStatePanel
 extends CenterContainer
 
-## Reusable centered empty-state and loading card for prepared sections.
+## Minimalist centered empty-state and loading component for Hybrid Hub.
 
 signal primary_action_pressed
 signal secondary_action_pressed
 
 var _card: PanelContainer
-var _badge_label: Label
+var _icon_rect: TextureRect
 var _title_label: Label
 var _desc_label: Label
 var _meta_label: Label
@@ -27,78 +27,82 @@ func _init() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 	_card = PanelContainer.new()
-	_card.custom_minimum_size = Vector2(460, 0)
+	_card.custom_minimum_size = Vector2(400, 0)
 	_card.add_theme_stylebox_override(
 		"panel",
-		HubTheme.make_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER, 14, 32, 28, 1)
+		HubTheme.make_box(HubTheme.COLOR_BG_SURFACE, HubTheme.COLOR_BORDER, HubTheme.RADIUS_LG, 28, 26, 1)
 	)
 	add_child(_card)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 10)
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	_card.add_child(vbox)
 
-	var badge_center := CenterContainer.new()
-	vbox.add_child(badge_center)
+	var icon_center := CenterContainer.new()
+	vbox.add_child(icon_center)
 
 	var badge_panel := PanelContainer.new()
-	badge_panel.custom_minimum_size = Vector2(56, 56)
+	badge_panel.custom_minimum_size = Vector2(44, 44)
 	badge_panel.add_theme_stylebox_override(
 		"panel",
-		HubTheme.make_box(HubTheme.COLOR_ACCENT_SOFT, HubTheme.COLOR_BORDER_STRONG, 14, 0, 0, 1)
+		HubTheme.make_box(HubTheme.COLOR_BG_ELEVATED, HubTheme.COLOR_BORDER, HubTheme.RADIUS_MD, 10, 10, 1)
 	)
-	badge_center.add_child(badge_panel)
+	icon_center.add_child(badge_panel)
 
-	_badge_label = Label.new()
-	_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_badge_label.add_theme_font_size_override("font_size", 22)
-	_badge_label.add_theme_color_override("font_color", HubTheme.COLOR_ACCENT)
-	badge_panel.add_child(_badge_label)
+	_icon_rect = TextureRect.new()
+	_icon_rect.custom_minimum_size = Vector2(20, 20)
+	_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge_panel.add_child(_icon_rect)
 
 	_title_label = Label.new()
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_size_override("font_size", 19)
+	_title_label.add_theme_font_size_override("font_size", 16)
 	_title_label.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_PRIMARY)
 	vbox.add_child(_title_label)
 
 	_desc_label = Label.new()
 	_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_desc_label.add_theme_font_size_override("font_size", 13)
 	_desc_label.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY)
 	vbox.add_child(_desc_label)
 
 	_meta_label = Label.new()
 	_meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_meta_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_meta_label.add_theme_font_size_override("font_size", 12)
+	_meta_label.add_theme_font_size_override("font_size", 11)
 	_meta_label.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_MUTED)
 	_meta_label.visible = false
 	vbox.add_child(_meta_label)
 
 	_loading_row = VBoxContainer.new()
-	_loading_row.add_theme_constant_override("separation", 8)
+	_loading_row.add_theme_constant_override("separation", 6)
 	_loading_row.visible = false
 	vbox.add_child(_loading_row)
 
 	_loading_bar = ProgressBar.new()
 	_loading_bar.show_percentage = false
-	_loading_bar.custom_minimum_size = Vector2(280, 6)
+	_loading_bar.custom_minimum_size = Vector2(240, 5)
 	_loading_bar.max_value = 100.0
-	_loading_bar.add_theme_stylebox_override("background", HubTheme.make_box(HubTheme.COLOR_BG_INPUT, HubTheme.COLOR_BORDER, 4, 0, 0, 1))
-	_loading_bar.add_theme_stylebox_override("fill", HubTheme.make_box(HubTheme.COLOR_ACCENT, HubTheme.COLOR_ACCENT, 4, 0, 0, 0))
+	_loading_bar.add_theme_stylebox_override("background", HubTheme.make_box(HubTheme.COLOR_BG_INPUT, HubTheme.COLOR_BORDER, 3, 0, 0, 1))
+	_loading_bar.add_theme_stylebox_override("fill", HubTheme.make_box(HubTheme.COLOR_ACCENT, HubTheme.COLOR_ACCENT, 3, 0, 0, 0))
 	_loading_row.add_child(_loading_bar)
 
 	_loading_label = Label.new()
 	_loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_loading_label.add_theme_font_size_override("font_size", 13)
+	_loading_label.add_theme_font_size_override("font_size", 12)
 	_loading_label.add_theme_color_override("font_color", HubTheme.COLOR_ACCENT)
 	_loading_row.add_child(_loading_label)
 
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 4)
+	vbox.add_child(spacer)
+
 	_actions_row = HBoxContainer.new()
 	_actions_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_actions_row.add_theme_constant_override("separation", 10)
+	_actions_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(_actions_row)
 
 	_primary_btn = Button.new()
@@ -114,14 +118,15 @@ func _init() -> void:
 
 
 func configure(
-	glyph: String,
+	icon_name: String,
 	title: String,
 	description: String,
 	primary_label: String = "",
 	secondary_label: String = "",
 	meta_text: String = ""
 ) -> void:
-	_badge_label.text = glyph
+	var tex := HubIcons.get_icon(icon_name, HubTheme.COLOR_TEXT_SECONDARY)
+	_icon_rect.texture = tex if tex != null else HubIcons.get_icon("projects", HubTheme.COLOR_TEXT_SECONDARY)
 	_title_label.text = title
 	_desc_label.text = description
 	_primary_btn.text = primary_label

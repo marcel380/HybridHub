@@ -465,6 +465,7 @@ func _record_transfer(release: Dictionary, status: String, detail: String) -> vo
 		"status": status,
 		"detail": detail,
 		"timestamp": Time.get_time_string_from_system(),
+		"release": release.duplicate(true),
 	})
 	if transfer_history.size() > 20:
 		transfer_history.resize(20)

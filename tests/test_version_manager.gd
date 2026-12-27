@@ -70,7 +70,7 @@ func _run_all() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_CFG))
 	cfg.load_settings(TEST_CFG)
 	_assert(str(cfg.get_value("installs_dir", "")).ends_with("HybridEngine/Editors"), "Default installs_dir uses %LOCALAPPDATA%/HybridEngine/Editors")
-	_assert(str(cfg.get_value("github_owner", "")) == "" and str(cfg.get_value("github_repo", "")) == "", "GitHub owner/repo default to empty (never invented)")
+	_assert(str(cfg.get_value("github_owner", "")) == "marcel380" and str(cfg.get_value("github_repo", "")) == "HybridEngine", "GitHub owner/repo default to official marcel380/HybridEngine repository")
 	_assert(cfg.save_settings({"github_owner": "only-owner", "github_repo": ""}) == ERR_INVALID_DATA, "Config rejects half-configured GitHub repo")
 	_assert(cfg.save_settings({
 		"installs_dir": editors_dir,

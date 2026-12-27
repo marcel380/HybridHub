@@ -1,26 +1,25 @@
 class_name MainWindow
 extends Control
 
-## Root window shell for Hybrid Hub: sidebar navigation, adaptive layout,
-## loading states, error banner, confirmation modal, and local settings sync.
+## Ultra-simple, neutral graphite desktop shell for Hybrid Hub.
+## 4 clean sidebar sections (Projects, Installs, Downloads, Settings).
+## Templates appear exclusively inside the New Project window.
 
-const SIDEBAR_EXPANDED_WIDTH := 236
-const SIDEBAR_COMPACT_WIDTH := 76
+const SIDEBAR_EXPANDED_WIDTH := 204
+const SIDEBAR_COMPACT_WIDTH := 58
 
 const NAV_ITEMS := [
-	{"id": "projects", "title": "Projects", "glyph": "P", "shortcut": "Ctrl+1"},
-	{"id": "installs", "title": "Installs", "glyph": "I", "shortcut": "Ctrl+2"},
-	{"id": "templates", "title": "Templates", "glyph": "T", "shortcut": "Ctrl+3"},
-	{"id": "downloads", "title": "Downloads", "glyph": "D", "shortcut": "Ctrl+4"},
-	{"id": "settings", "title": "Settings", "glyph": "S", "shortcut": "Ctrl+5"},
+	{"id": "projects", "key": "nav_projects", "icon": "projects", "shortcut": "Ctrl+1"},
+	{"id": "installs", "key": "nav_installs", "icon": "installs", "shortcut": "Ctrl+2"},
+	{"id": "downloads", "key": "nav_downloads", "icon": "downloads", "shortcut": "Ctrl+3"},
+	{"id": "settings", "key": "nav_settings", "icon": "settings", "shortcut": "Ctrl+4"},
 ]
 
+var _app_bg: ColorRect
 var _sidebar: PanelContainer
 var _brand_text_box: VBoxContainer
-var _footer_meta_label: Label
 var _collapse_btn: Button
 var _header_title: Label
-var _header_subtitle: Label
 var _refresh_btn: Button
 var _status_banner: StatusBanner
 var _content_host: Control
@@ -37,15 +36,16 @@ var _sections: Dictionary = {}
 var _active_section_id: String = ""
 var _refresh_timer: Timer
 var _is_refreshing: bool = false
+var _last_focus_before_modal: Control = null
 
 
 func _ready() -> void:
 	theme = HubTheme.build()
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	if DisplayServer.get_name() != "headless":
-		DisplayServer.window_set_title("Hybrid Hub — Hybrid Engine")
-		DisplayServer.window_set_min_size(Vector2i(960, 620))
+		DisplayServer.window_set_title("Hybrid Hub")
+		DisplayServer.window_set_min_size(Vector2i(920, 580))
 
 	_version_manager = EngineVersionManager.new()
 	add_child(_version_manager)
@@ -70,182 +70,165 @@ func _ready() -> void:
 
 	var start_section := "projects"
 	if bool(cfg.get_value("remember_last_section", true)):
-		start_section = str(cfg.get_value("last_section", "projects"))
+		var saved := str(cfg.get_value("last_section", "projects"))
+		if _sections.has(saved):
+			start_section = saved
 	select_section(start_section)
 
 
 func _build_shell() -> void:
-	var bg := ColorRect.new()
-	bg.color = HubTheme.COLOR_BG_APP
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	_app_bg = ColorRect.new()
+	_app_bg.color = HubTheme.COLOR_BG_APP
+	_app_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_app_bg)
 
 	var root_split := HBoxContainer.new()
-	root_split.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root_split.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root_split.add_theme_constant_override("separation", 0)
 	add_child(root_split)
 
-	# --- Sidebar ---
+	# --- Minimalist Left Sidebar ---
 	_sidebar = PanelContainer.new()
 	_sidebar.custom_minimum_size = Vector2(SIDEBAR_EXPANDED_WIDTH, 0)
 	_sidebar.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var sidebar_box := HubTheme.make_box(HubTheme.COLOR_BG_SIDEBAR, HubTheme.COLOR_BORDER, 0, 14, 18, 0)
-	sidebar_box.border_width_right = 1
-	_sidebar.add_theme_stylebox_override("panel", sidebar_box)
+	_apply_sidebar_panel_style()
 	root_split.add_child(_sidebar)
 
 	var side_vbox := VBoxContainer.new()
 	side_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	side_vbox.add_theme_constant_override("separation", 16)
+	side_vbox.add_theme_constant_override("separation", 12)
 	_sidebar.add_child(side_vbox)
 
-	# Brand header with Hybrid Hub SVG logo
+	# Brand header
 	var brand_row := HBoxContainer.new()
-	brand_row.add_theme_constant_override("separation", 12)
-	brand_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	brand_row.add_theme_constant_override("separation", 10)
 	side_vbox.add_child(brand_row)
 
 	var logo := TextureRect.new()
 	logo.texture = _load_logo_texture()
-	logo.custom_minimum_size = Vector2(38, 38)
+	logo.custom_minimum_size = Vector2(30, 30)
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	brand_row.add_child(logo)
 
 	_brand_text_box = VBoxContainer.new()
-	_brand_text_box.add_theme_constant_override("separation", 1)
+	_brand_text_box.add_theme_constant_override("separation", 0)
 	_brand_text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brand_row.add_child(_brand_text_box)
 
 	var brand_title := Label.new()
-	brand_title.text = "HYBRID HUB"
-	brand_title.add_theme_font_size_override("font_size", 15)
-	brand_title.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_PRIMARY)
+	brand_title.text = "Hybrid Hub"
+	brand_title.add_theme_font_size_override("font_size", 14)
 	_brand_text_box.add_child(brand_title)
 
 	var brand_ver := Label.new()
-	brand_ver.text = "v0.1.0  •  Godot 4.8"
+	brand_ver.text = "v0.1.0"
 	brand_ver.add_theme_font_size_override("font_size", 11)
 	brand_ver.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_MUTED)
 	_brand_text_box.add_child(brand_ver)
 
 	side_vbox.add_child(HSeparator.new())
 
-	# Navigation items
+	# 4 Clean Navigation Items
 	var nav_list := VBoxContainer.new()
-	nav_list.add_theme_constant_override("separation", 6)
+	nav_list.add_theme_constant_override("separation", 4)
 	nav_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side_vbox.add_child(nav_list)
 
 	for item in NAV_ITEMS:
 		var nav_btn := SidebarNavItem.new()
-		nav_btn.setup(item["id"], item["title"], item["glyph"], item["shortcut"])
+		nav_btn.setup(item["id"], HubI18n.t(item["key"]), item["icon"], item["shortcut"])
 		nav_btn.nav_selected.connect(select_section)
 		nav_list.add_child(nav_btn)
 		_nav_buttons[item["id"]] = nav_btn
 
-	side_vbox.add_child(HSeparator.new())
-
-	# Sidebar footer
+	# Subtle collapse button at bottom
 	var footer_row := HBoxContainer.new()
-	footer_row.add_theme_constant_override("separation", 8)
+	footer_row.alignment = BoxContainer.ALIGNMENT_END
 	side_vbox.add_child(footer_row)
 
-	_footer_meta_label = Label.new()
-	_footer_meta_label.text = "Windows x64"
-	_footer_meta_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_footer_meta_label.add_theme_font_size_override("font_size", 12)
-	_footer_meta_label.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_MUTED)
-	footer_row.add_child(_footer_meta_label)
-
 	_collapse_btn = Button.new()
-	_collapse_btn.text = "<<"
-	_collapse_btn.tooltip_text = "Toggle compact sidebar"
-	_collapse_btn.theme_type_variation = &"GhostButton"
+	_collapse_btn.theme_type_variation = &"IconButton"
+	_collapse_btn.tooltip_text = "Compact sidebar"
 	_collapse_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_collapse_btn.pressed.connect(_on_toggle_sidebar_pressed)
 	footer_row.add_child(_collapse_btn)
 
-	# --- Main Content Area ---
+	# --- Main Content Panel ---
 	var main_margin := MarginContainer.new()
 	main_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main_margin.add_theme_constant_override("margin_left", 28)
-	main_margin.add_theme_constant_override("margin_right", 28)
-	main_margin.add_theme_constant_override("margin_top", 22)
-	main_margin.add_theme_constant_override("margin_bottom", 22)
+	main_margin.add_theme_constant_override("margin_left", 24)
+	main_margin.add_theme_constant_override("margin_right", 24)
+	main_margin.add_theme_constant_override("margin_top", 18)
+	main_margin.add_theme_constant_override("margin_bottom", 18)
 	root_split.add_child(main_margin)
 
 	var main_vbox := VBoxContainer.new()
 	main_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main_vbox.add_theme_constant_override("separation", 16)
+	main_vbox.add_theme_constant_override("separation", 12)
 	main_margin.add_child(main_vbox)
 
-	# Top header bar
+	# Clean Compact Header Bar
 	var header_row := HBoxContainer.new()
-	header_row.add_theme_constant_override("separation", 12)
+	header_row.add_theme_constant_override("separation", 10)
 	main_vbox.add_child(header_row)
 
-	var titles_box := VBoxContainer.new()
-	titles_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	titles_box.add_theme_constant_override("separation", 2)
-	header_row.add_child(titles_box)
-
 	_header_title = Label.new()
-	_header_title.add_theme_font_size_override("font_size", 24)
-	_header_title.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_PRIMARY)
-	titles_box.add_child(_header_title)
-
-	_header_subtitle = Label.new()
-	_header_subtitle.add_theme_font_size_override("font_size", 13)
-	_header_subtitle.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY)
-	titles_box.add_child(_header_subtitle)
+	_header_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_header_title.add_theme_font_size_override("font_size", 20)
+	header_row.add_child(_header_title)
 
 	_refresh_btn = Button.new()
-	_refresh_btn.text = "Refresh"
+	_refresh_btn.theme_type_variation = &"IconButton"
+	_refresh_btn.icon = HubIcons.get_icon("refresh", HubTheme.COLOR_TEXT_SECONDARY)
+	_refresh_btn.tooltip_text = HubI18n.t("refresh")
 	_refresh_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_refresh_btn.pressed.connect(trigger_loading_refresh)
 	header_row.add_child(_refresh_btn)
 
 	main_vbox.add_child(HSeparator.new())
 
-	# Global status/error/loading banner
 	_status_banner = StatusBanner.new()
 	main_vbox.add_child(_status_banner)
 
-	# Section host
 	_content_host = MarginContainer.new()
 	_content_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main_vbox.add_child(_content_host)
 
-	# Global overlays
+	# Global Modals (restore focus when closed)
 	_info_modal = HubInfoModal.new()
+	_info_modal.closed.connect(_restore_modal_focus)
 	add_child(_info_modal)
 
 	_register_modal = RegisterBuildModal.new()
 	_register_modal.build_submitted.connect(_on_register_build_submitted)
+	_register_modal.cancelled.connect(_restore_modal_focus)
 	add_child(_register_modal)
 
 	_new_project_wizard = NewProjectWizard.new()
 	_new_project_wizard.bind_managers(_project_manager, _version_manager)
 	_new_project_wizard.navigate_requested.connect(select_section)
 	_new_project_wizard.status_requested.connect(show_status)
-	_new_project_wizard.project_created.connect(func(_p: Dictionary) -> void:
-		select_section("projects")
-	)
+	_new_project_wizard.closed.connect(_restore_modal_focus)
+	_new_project_wizard.project_created.connect(func(_p: Dictionary) -> void: select_section("projects"))
 	add_child(_new_project_wizard)
 
 	_import_project_modal = ImportProjectModal.new()
 	_import_project_modal.bind_managers(_project_manager, _version_manager)
+	_import_project_modal.cancelled.connect(_restore_modal_focus)
 	_import_project_modal.project_imported.connect(func(proj: Dictionary) -> void:
 		show_status(StatusBanner.Level.SUCCESS, "Imported '%s' (original files untouched)." % str(proj["name"]))
 		select_section("projects")
+		_restore_modal_focus()
 	)
 	add_child(_import_project_modal)
 
 	_confirm_dialog = HubConfirmDialog.new()
+	_confirm_dialog.cancelled.connect(_restore_modal_focus)
+	_confirm_dialog.confirmed.connect(_restore_modal_focus)
 	add_child(_confirm_dialog)
 
 
@@ -254,15 +237,12 @@ func _build_sections() -> void:
 	projects_view.bind_manager(_project_manager)
 	var installs_view := InstallsView.new()
 	installs_view.bind_manager(_version_manager)
-	var templates_view := TemplatesView.new()
-	templates_view.bind_manager(_project_manager)
 	var downloads_view := DownloadsView.new()
 	downloads_view.bind_manager(_version_manager)
 
 	var views: Array[Control] = [
 		projects_view,
 		installs_view,
-		templates_view,
 		downloads_view,
 		SettingsView.new(),
 	]
@@ -285,27 +265,22 @@ func _build_sections() -> void:
 			view.connect("new_project_requested", open_new_project_wizard)
 		if view.has_signal("import_project_requested"):
 			view.connect("import_project_requested", open_import_project_modal)
-		if view.has_signal("use_template_requested"):
-			view.connect("use_template_requested", open_new_project_wizard)
 
 
 func select_section(section_id: String) -> void:
 	if not _sections.has(section_id):
-		show_status(StatusBanner.Level.ERROR, "Unknown section requested: %s" % section_id)
+		show_status(StatusBanner.Level.ERROR, "Unknown section: %s" % section_id)
 		return
 
 	_active_section_id = section_id
 	for id in _sections:
-		var view: Control = _sections[id]
-		view.visible = (id == section_id)
+		(_sections[id] as Control).visible = (id == section_id)
 
 	for id in _nav_buttons:
-		var btn: SidebarNavItem = _nav_buttons[id]
-		btn.set_active(id == section_id)
+		(_nav_buttons[id] as SidebarNavItem).set_active(id == section_id)
 
 	var active_view: Control = _sections[section_id]
-	_header_title.text = str(active_view.get("SECTION_TITLE"))
-	_header_subtitle.text = str(active_view.get("SECTION_SUBTITLE"))
+	_header_title.text = str(active_view.call("get_section_title")) if active_view.has_method("get_section_title") else section_id.capitalize()
 	_refresh_btn.visible = active_view.has_method("set_loading")
 
 	if active_view.has_method("on_activated"):
@@ -334,13 +309,8 @@ func get_status_banner() -> StatusBanner:
 	return _status_banner
 
 
-func open_confirmation(
-	title: String,
-	body: String,
-	confirm_label: String = "Confirm",
-	destructive: bool = false,
-	on_confirm: Callable = Callable()
-) -> void:
+func open_confirmation(title: String, body: String, confirm_label: String = "Confirm", destructive: bool = false, on_confirm: Callable = Callable()) -> void:
+	_remember_focus()
 	_confirm_dialog.open_dialog(title, body, confirm_label, destructive, on_confirm)
 
 
@@ -356,22 +326,6 @@ func get_project_manager() -> ProjectManager:
 	return _project_manager
 
 
-func get_new_project_wizard() -> NewProjectWizard:
-	return _new_project_wizard
-
-
-func get_import_project_modal() -> ImportProjectModal:
-	return _import_project_modal
-
-
-func open_new_project_wizard(preselected_template_id: String = "") -> void:
-	_new_project_wizard.open_wizard(preselected_template_id)
-
-
-func open_import_project_modal() -> void:
-	_import_project_modal.open_modal()
-
-
 func get_info_modal() -> HubInfoModal:
 	return _info_modal
 
@@ -380,18 +334,32 @@ func get_register_modal() -> RegisterBuildModal:
 	return _register_modal
 
 
-func open_info_modal(
-	title: String,
-	meta: String,
-	body: String,
-	action_label: String = "",
-	on_action: Callable = Callable()
-) -> void:
+func get_new_project_wizard() -> NewProjectWizard:
+	return _new_project_wizard
+
+
+func get_import_project_modal() -> ImportProjectModal:
+	return _import_project_modal
+
+
+func open_info_modal(title: String, meta: String, body: String, action_label: String = "", on_action: Callable = Callable()) -> void:
+	_remember_focus()
 	_info_modal.open_info(title, meta, body, action_label, on_action)
 
 
 func open_register_modal(source_kind: String = "local_dev") -> void:
+	_remember_focus()
 	_register_modal.open_for_mode(source_kind)
+
+
+func open_new_project_wizard(preselected_template_id: String = "") -> void:
+	_remember_focus()
+	_new_project_wizard.open_wizard(preselected_template_id)
+
+
+func open_import_project_modal() -> void:
+	_remember_focus()
+	_import_project_modal.open_modal()
 
 
 func _on_register_build_submitted(payload: Dictionary) -> void:
@@ -411,14 +379,14 @@ func _on_register_build_submitted(payload: Dictionary) -> void:
 		_register_modal.set_error(str(res["error"]))
 
 
-func trigger_loading_refresh(duration_sec: float = 0.65) -> void:
+func trigger_loading_refresh(duration_sec: float = 0.5) -> void:
 	var active_view: Control = _sections.get(_active_section_id, null)
 	if active_view == null or not active_view.has_method("set_loading"):
 		return
 	_is_refreshing = true
 	_refresh_btn.disabled = true
 	active_view.call("set_loading", true)
-	show_status(StatusBanner.Level.LOADING, "Refreshing %s..." % _header_title.text)
+	show_status(StatusBanner.Level.LOADING, HubI18n.t("refresh") + "...")
 	_refresh_timer.start(duration_sec)
 
 
@@ -439,29 +407,55 @@ func _on_refresh_finished() -> void:
 
 func _on_toggle_sidebar_pressed() -> void:
 	var cfg := HubConfigStore.instance()
-	var next_compact := not bool(cfg.get_value("compact_sidebar", false))
-	cfg.save_settings({"compact_sidebar": next_compact})
+	cfg.save_settings({"compact_sidebar": not bool(cfg.get_value("compact_sidebar", false))})
+
+
+func _apply_sidebar_panel_style() -> void:
+	var box := HubTheme.make_box(HubTheme.COLOR_BG_SIDEBAR, HubTheme.COLOR_BORDER, 0, 10, 14, 0)
+	box.border_width_right = 1
+	_sidebar.add_theme_stylebox_override("panel", box)
 
 
 func _apply_sidebar_mode(compact: bool) -> void:
 	_sidebar.custom_minimum_size.x = SIDEBAR_COMPACT_WIDTH if compact else SIDEBAR_EXPANDED_WIDTH
 	_brand_text_box.visible = not compact
-	_footer_meta_label.visible = not compact
-	_collapse_btn.text = ">>" if compact else "<<"
+	_collapse_btn.icon = HubIcons.get_icon("expand" if compact else "collapse", HubTheme.COLOR_TEXT_SECONDARY)
 	for id in _nav_buttons:
-		var btn: SidebarNavItem = _nav_buttons[id]
-		btn.set_compact(compact)
+		(_nav_buttons[id] as SidebarNavItem).set_compact(compact)
 
 
 func _on_settings_changed(settings: Dictionary) -> void:
+	theme = HubTheme.build(str(settings.get("theme_name", "Graphite Dark")))
+	_app_bg.color = HubTheme.COLOR_BG_APP
+	_apply_sidebar_panel_style()
 	_apply_sidebar_mode(bool(settings.get("compact_sidebar", false)))
+
+	for item in NAV_ITEMS:
+		var btn: SidebarNavItem = _nav_buttons[item["id"]]
+		btn.set_label(HubI18n.t(item["key"]))
+		btn.refresh_theme()
+
+	_refresh_btn.tooltip_text = HubI18n.t("refresh")
 	var active_view: Control = _sections.get(_active_section_id, null)
-	if active_view and active_view.has_method("on_activated") and _active_section_id != "settings":
-		active_view.call("on_activated")
+	if active_view:
+		_header_title.text = str(active_view.call("get_section_title")) if active_view.has_method("get_section_title") else _active_section_id.capitalize()
+		if active_view.has_method("apply_locale"):
+			active_view.call("apply_locale")
 
 
 func _on_settings_error(message: String) -> void:
 	show_status(StatusBanner.Level.ERROR, message)
+
+
+func _remember_focus() -> void:
+	var vp := get_viewport()
+	_last_focus_before_modal = vp.gui_get_focus_owner() if vp != null else null
+
+
+func _restore_modal_focus() -> void:
+	if _last_focus_before_modal != null and is_instance_valid(_last_focus_before_modal) and _last_focus_before_modal.is_visible_in_tree():
+		_last_focus_before_modal.grab_focus()
+	_last_focus_before_modal = null
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -474,15 +468,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2:
 				select_section("installs")
 			KEY_3:
-				select_section("templates")
-			KEY_4:
 				select_section("downloads")
-			KEY_5:
+			KEY_4:
 				select_section("settings")
 
 
 func _load_logo_texture() -> Texture2D:
-	# Works both before and after .import cache is generated.
 	var res := load("res://assets/icons/hybrid_logo.svg")
 	if res is Texture2D:
 		return res
