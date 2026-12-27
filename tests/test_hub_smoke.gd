@@ -65,9 +65,8 @@ func _run_tests() -> void:
 	root.add_child(main_win)
 	await process_frame
 
-	# Verify all 4 ultra-simple sidebar sections (templates live exclusively inside New Project window)
-	_assert(main_win.get_section_view("templates") == null, "Templates tab is NOT in main sidebar")
-	var expected_sections := ["projects", "installs", "downloads", "settings"]
+	# Verify all 10 grouped sidebar sections (WORKSPACE / ENGINE / GENERAL)
+	var expected_sections := ["projects", "team", "activity", "tasks", "installs", "templates", "downloads", "settings", "account", "help"]
 	for sec_id in expected_sections:
 		main_win.select_section(sec_id)
 		_assert(main_win.get_active_section_id() == sec_id, "Navigation activates section: " + sec_id)

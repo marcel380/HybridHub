@@ -8,13 +8,18 @@ signal status_requested(level: int, message: String)
 signal confirm_requested(title: String, body: String, confirm_label: String, destructive: bool, on_confirm: Callable)
 signal new_project_requested(template_id: String)
 signal import_project_requested
+signal navigate_requested(section_id: String)
 
 const SECTION_ID := "projects"
 
 var _manager: ProjectManager = null
+var _vm: EngineVersionManager = null
 var _view_mode: String = "list"  # compact rows by default; toggleable to "cards"
 var _sort_mode: int = 0
 
+var _onboard_strip: PanelContainer
+var _onboard_title: Label
+var _onboard_btn: Button
 var _search_input: LineEdit
 var _sort_select: OptionButton
 var _view_toggle_btn: Button
@@ -29,6 +34,28 @@ func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 12)
+
+	# First-run onboarding strip (visible automatically whenever 0 engine versions are installed)
+	_onboard_strip = PanelContainer.new()
+	_onboard_strip.visible = false
+	_onboard_strip.add_theme_stylebox_override("panel", HubTheme.make_box(HubTheme.COLOR_INFO_BG, HubTheme.COLOR_ACCENT, HubTheme.RADIUS_MD, 14, 10, 1))
+	add_child(_onboard_strip)
+
+	var ob_row := HBoxContainer.new()
+	ob_row.add_theme_constant_override("separation", 12)
+	_onboard_strip.add_child(ob_row)
+
+	_onboard_title = Label.new()
+	_onboard_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_onboard_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_onboard_title.add_theme_font_size_override("font_size", 12)
+	ob_row.add_child(_onboard_title)
+
+	_onboard_btn = Button.new()
+	_onboard_btn.theme_type_variation = &"PrimaryButton"
+	_onboard_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_onboard_btn.pressed.connect(func() -> void: navigate_requested.emit("installs"))
+	ob_row.add_child(_onboard_btn)
 
 	var toolbar := HBoxContainer.new()
 	toolbar.add_theme_constant_override("separation", 8)
@@ -85,6 +112,8 @@ func _init() -> void:
 
 
 func apply_locale() -> void:
+	_onboard_title.text = HubI18n.t("no_engine_warn")
+	_onboard_btn.text = HubI18n.t("go_installs")
 	_search_input.placeholder_text = HubI18n.t("search_projects")
 	_import_btn.text = HubI18n.t("import_project")
 	_new_btn.text = HubI18n.t("new_project")
@@ -103,10 +132,21 @@ func get_section_title() -> String:
 	return HubI18n.t("nav_projects")
 
 
-func bind_manager(pm: ProjectManager) -> void:
+func bind_manager(pm: ProjectManager, vm: EngineVersionManager = null) -> void:
 	_manager = pm
+	_vm = vm
 	_manager.projects_changed.connect(func(_items: Array[Dictionary]) -> void: refresh_list())
+	if _vm != null:
+		_vm.installed_changed.connect(func(_items: Array[Dictionary]) -> void: _update_onboarding())
+	_update_onboarding()
 	refresh_list()
+
+
+func _update_onboarding() -> void:
+	if _vm == null:
+		_onboard_strip.visible = false
+		return
+	_onboard_strip.visible = _vm.get_installed().is_empty()
 
 
 func on_activated() -> void:

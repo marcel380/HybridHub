@@ -14,7 +14,9 @@ const SECTION_UI := "ui"
 const SECTION_GENERAL := "general"
 const SECTION_RELEASES := "releases"
 
-const VALID_SECTIONS := ["projects", "installs", "downloads", "settings"]
+const SECTION_TEAM := "team"
+
+const VALID_SECTIONS := ["projects", "team", "activity", "tasks", "installs", "templates", "downloads", "settings", "account", "help"]
 const VALID_THEMES := ["Graphite Dark", "Midnight Slate"]
 const VALID_LANGUAGES := ["es", "en", "fr", "zh", "hi", "ar", "bn", "pt", "ru", "id"]
 const INVALID_PATH_CHARS := ["<", ">", "\"", "|", "?", "*"]
@@ -99,6 +101,9 @@ func get_defaults() -> Dictionary:
 		"github_owner": "marcel380",
 		"github_repo": "HybridEngine",
 		"default_engine_id": "",
+		"team_server_url": "",
+		"team_username": "",
+		"team_workspace": "",
 	}
 
 
@@ -136,6 +141,9 @@ func load_settings(path: String = "") -> Error:
 	_data["github_owner"] = str(cfg.get_value(SECTION_RELEASES, "github_owner", _data["github_owner"])).strip_edges()
 	_data["github_repo"] = str(cfg.get_value(SECTION_RELEASES, "github_repo", _data["github_repo"])).strip_edges()
 	_data["default_engine_id"] = str(cfg.get_value(SECTION_RELEASES, "default_engine_id", "")).strip_edges()
+	_data["team_server_url"] = str(cfg.get_value(SECTION_TEAM, "server_url", "")).strip_edges()
+	_data["team_username"] = str(cfg.get_value(SECTION_TEAM, "username", "")).strip_edges()
+	_data["team_workspace"] = str(cfg.get_value(SECTION_TEAM, "workspace", "")).strip_edges()
 
 	settings_changed.emit(get_all())
 	return OK
@@ -182,6 +190,9 @@ func save_settings(new_values: Dictionary) -> Error:
 	merged["github_owner"] = str(merged.get("github_owner", "")).strip_edges()
 	merged["github_repo"] = str(merged.get("github_repo", "")).strip_edges()
 	merged["default_engine_id"] = str(merged.get("default_engine_id", "")).strip_edges()
+	merged["team_server_url"] = str(merged.get("team_server_url", "")).strip_edges()
+	merged["team_username"] = str(merged.get("team_username", "")).strip_edges()
+	merged["team_workspace"] = str(merged.get("team_workspace", "")).strip_edges()
 
 	var tname := str(merged.get("theme_name", "Graphite Dark"))
 	merged["theme_name"] = tname if tname in VALID_THEMES else "Graphite Dark"
@@ -207,6 +218,9 @@ func save_settings(new_values: Dictionary) -> Error:
 	cfg.set_value(SECTION_RELEASES, "github_owner", merged["github_owner"])
 	cfg.set_value(SECTION_RELEASES, "github_repo", merged["github_repo"])
 	cfg.set_value(SECTION_RELEASES, "default_engine_id", merged["default_engine_id"])
+	cfg.set_value(SECTION_TEAM, "server_url", merged["team_server_url"])
+	cfg.set_value(SECTION_TEAM, "username", merged["team_username"])
+	cfg.set_value(SECTION_TEAM, "workspace", merged["team_workspace"])
 
 	var err := cfg.save(config_path)
 	if err != OK:

@@ -5,15 +5,29 @@ extends Control
 ## 4 clean sidebar sections (Projects, Installs, Downloads, Settings).
 ## Templates appear exclusively inside the New Project window.
 
-const SIDEBAR_EXPANDED_WIDTH := 204
+const SIDEBAR_EXPANDED_WIDTH := 220
 const SIDEBAR_COMPACT_WIDTH := 58
 
-const NAV_ITEMS := [
-	{"id": "projects", "key": "nav_projects", "icon": "projects", "shortcut": "Ctrl+1"},
-	{"id": "installs", "key": "nav_installs", "icon": "installs", "shortcut": "Ctrl+2"},
-	{"id": "downloads", "key": "nav_downloads", "icon": "downloads", "shortcut": "Ctrl+3"},
-	{"id": "settings", "key": "nav_settings", "icon": "settings", "shortcut": "Ctrl+4"},
+const NAV_GROUPS := [
+	{"group_key": "grp_workspace", "items": [
+		{"id": "projects", "key": "nav_projects", "icon": "projects", "shortcut": "Ctrl+1"},
+		{"id": "team", "key": "nav_team", "icon": "team", "shortcut": "Ctrl+2"},
+		{"id": "activity", "key": "nav_activity", "icon": "activity", "shortcut": "Ctrl+3"},
+		{"id": "tasks", "key": "nav_tasks", "icon": "tasks", "shortcut": "Ctrl+4"},
+	]},
+	{"group_key": "grp_engine", "items": [
+		{"id": "installs", "key": "nav_installs", "icon": "installs", "shortcut": "Ctrl+5"},
+		{"id": "templates", "key": "nav_templates", "icon": "templates", "shortcut": "Ctrl+6"},
+		{"id": "downloads", "key": "nav_downloads", "icon": "downloads", "shortcut": "Ctrl+7"},
+	]},
+	{"group_key": "grp_general", "items": [
+		{"id": "settings", "key": "nav_settings", "icon": "settings", "shortcut": "Ctrl+,"},
+		{"id": "account", "key": "nav_account", "icon": "account", "shortcut": ""},
+		{"id": "help", "key": "nav_help", "icon": "help", "shortcut": ""},
+	]},
 ]
+
+var _group_labels: Array[Dictionary] = []
 
 var _app_bg: ColorRect
 var _sidebar: PanelContainer
@@ -129,18 +143,36 @@ func _build_shell() -> void:
 
 	side_vbox.add_child(HSeparator.new())
 
-	# 4 Clean Navigation Items
-	var nav_list := VBoxContainer.new()
-	nav_list.add_theme_constant_override("separation", 4)
-	nav_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	side_vbox.add_child(nav_list)
+	# Grouped 3-Zone Navigation (WORKSPACE / ENGINE / GENERAL)
+	var nav_scroll := ScrollContainer.new()
+	nav_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	nav_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side_vbox.add_child(nav_scroll)
 
-	for item in NAV_ITEMS:
-		var nav_btn := SidebarNavItem.new()
-		nav_btn.setup(item["id"], HubI18n.t(item["key"]), item["icon"], item["shortcut"])
-		nav_btn.nav_selected.connect(select_section)
-		nav_list.add_child(nav_btn)
-		_nav_buttons[item["id"]] = nav_btn
+	var nav_list := VBoxContainer.new()
+	nav_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nav_list.add_theme_constant_override("separation", 3)
+	nav_scroll.add_child(nav_list)
+
+	for g_idx in NAV_GROUPS.size():
+		var grp: Dictionary = NAV_GROUPS[g_idx]
+		if g_idx > 0:
+			var spacer := Control.new()
+			spacer.custom_minimum_size = Vector2(0, 8)
+			nav_list.add_child(spacer)
+		var gl := Label.new()
+		gl.text = HubI18n.t(str(grp["group_key"]))
+		gl.add_theme_font_size_override("font_size", 10)
+		gl.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_MUTED)
+		nav_list.add_child(gl)
+		_group_labels.append({"label": gl, "key": str(grp["group_key"])})
+
+		for item in grp["items"]:
+			var nav_btn := SidebarNavItem.new()
+			nav_btn.setup(item["id"], HubI18n.t(item["key"]), item["icon"], item["shortcut"])
+			nav_btn.nav_selected.connect(select_section)
+			nav_list.add_child(nav_btn)
+			_nav_buttons[item["id"]] = nav_btn
 
 	# Subtle collapse button at bottom
 	var footer_row := HBoxContainer.new()
@@ -234,17 +266,31 @@ func _build_shell() -> void:
 
 func _build_sections() -> void:
 	var projects_view := ProjectsView.new()
-	projects_view.bind_manager(_project_manager)
+	projects_view.bind_manager(_project_manager, _version_manager)
+	var team_view := TeamView.new()
+	team_view.bind_manager(_project_manager)
+	var activity_view := ActivityView.new()
+	activity_view.bind_managers(_project_manager, _version_manager)
+	var tasks_view := TasksView.new()
 	var installs_view := InstallsView.new()
 	installs_view.bind_manager(_version_manager)
+	var templates_view := TemplatesView.new()
+	templates_view.bind_manager(_project_manager)
+	templates_view.new_project_with_template_requested.connect(open_new_project_wizard)
 	var downloads_view := DownloadsView.new()
 	downloads_view.bind_manager(_version_manager)
 
 	var views: Array[Control] = [
 		projects_view,
+		team_view,
+		activity_view,
+		tasks_view,
 		installs_view,
+		templates_view,
 		downloads_view,
 		SettingsView.new(),
+		AccountView.new(),
+		HelpView.new(),
 	]
 	for view in views:
 		view.visible = false
@@ -420,6 +466,8 @@ func _apply_sidebar_mode(compact: bool) -> void:
 	_sidebar.custom_minimum_size.x = SIDEBAR_COMPACT_WIDTH if compact else SIDEBAR_EXPANDED_WIDTH
 	_brand_text_box.visible = not compact
 	_collapse_btn.icon = HubIcons.get_icon("expand" if compact else "collapse", HubTheme.COLOR_TEXT_SECONDARY)
+	for gl_item in _group_labels:
+		(gl_item["label"] as Label).visible = not compact
 	for id in _nav_buttons:
 		(_nav_buttons[id] as SidebarNavItem).set_compact(compact)
 
@@ -431,10 +479,13 @@ func _on_settings_changed(settings: Dictionary) -> void:
 	_apply_sidebar_panel_style()
 	_apply_sidebar_mode(bool(settings.get("compact_sidebar", false)))
 
-	for item in NAV_ITEMS:
-		var btn: SidebarNavItem = _nav_buttons[item["id"]]
-		btn.set_label(HubI18n.t(item["key"]))
-		btn.refresh_theme()
+	for gl_item in _group_labels:
+		(gl_item["label"] as Label).text = HubI18n.t(str(gl_item["key"]))
+	for grp in NAV_GROUPS:
+		for item in grp["items"]:
+			var btn: SidebarNavItem = _nav_buttons[item["id"]]
+			btn.set_label(HubI18n.t(item["key"]))
+			btn.refresh_theme()
 
 	_refresh_btn.tooltip_text = HubI18n.t("refresh")
 	for sec_id in _sections:
@@ -469,13 +520,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.ctrl_pressed:
 		match event.keycode:
+			KEY_N:
+				open_new_project_wizard("")
 			KEY_1:
 				select_section("projects")
 			KEY_2:
-				select_section("installs")
+				select_section("team")
 			KEY_3:
-				select_section("downloads")
+				select_section("activity")
 			KEY_4:
+				select_section("tasks")
+			KEY_5:
+				select_section("installs")
+			KEY_6:
+				select_section("templates")
+			KEY_7:
+				select_section("downloads")
+			KEY_COMMA:
 				select_section("settings")
 
 

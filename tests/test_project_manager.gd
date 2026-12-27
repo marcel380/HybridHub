@@ -196,8 +196,8 @@ func _run_all() -> void:
 	_assert(bool(rem_res["ok"]), "Removed imported project from Hub list")
 	_assert(FileAccess.file_exists(ext_proj_file), "Remove from list NEVER deletes original project files on disk")
 
-	# --- 6. Unified New Project Window (templates shown right inside!) & Import modal ---
-	_assert(win.get_section_view("templates") == null, "Templates are hidden from sidebar and shown only on project creation")
+	# --- 6. Templates view + New Project Window & Import modal ---
+	_assert(win.get_section_view("templates") != null, "Templates catalog is available in ENGINE sidebar group")
 	win.open_new_project_wizard("platformer_2d")
 	var wiz: NewProjectWizard = win.get_new_project_wizard()
 	_assert(wiz.visible and wiz.get_current_stage() == NewProjectWizard.Stage.UNIFIED, "NewProjectWizard opens directly in unified view")

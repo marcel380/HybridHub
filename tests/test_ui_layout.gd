@@ -37,7 +37,7 @@ func _run_audit() -> void:
 		await process_frame
 		await process_frame
 
-		for sec in ["projects", "installs", "downloads", "settings"]:
+		for sec in ["projects", "team", "activity", "tasks", "installs", "templates", "downloads", "settings", "account", "help"]:
 			win.select_section(sec)
 			await process_frame
 			var clip_err := _check_horizontal_bounds(win, float(res.x))
