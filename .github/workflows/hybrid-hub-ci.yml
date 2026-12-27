@@ -1,0 +1,41 @@
+name: Hybrid Hub CI (Dry-Run Verification)
+
+# Automated test workflow for the separate HybridHub repository.
+# Runs all headless test suites without publishing anything automatically.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main", "hybrid/*"]
+  pull_request:
+
+jobs:
+  test-hybrid-hub:
+    name: Run Hybrid Hub Automated Tests
+    runs-on: windows-latest
+    env:
+      GODOT_VERSION: "4.8-stable"
+
+    steps:
+      - name: Checkout HybridHub repository
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.8-stable Windows x64 for headless test execution
+        shell: pwsh
+        run: |
+          $url = "https://github.com/godotengine/godot/releases/download/$env:GODOT_VERSION/Godot_v${env:GODOT_VERSION}_win64.exe.zip"
+          Invoke-WebRequest -Uri $url -OutFile godot.zip
+          Expand-Archive -Path godot.zip -DestinationPath godot_bin -Force
+
+      - name: Run Hybrid Hub test suites
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem godot_bin -Filter "*console.exe" | Select-Object -First 1).FullName
+          if (-not $exe) { $exe = (Get-ChildItem godot_bin -Filter "*.exe" | Select-Object -First 1).FullName }
+          & $exe --headless --path . --import
+          & $exe --headless --path . --script res://tests/test_hub_smoke.gd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe --headless --path . --script res://tests/test_version_manager.gd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe --headless --path . --script res://tests/test_release_circuit.gd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

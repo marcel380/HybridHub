@@ -1,0 +1,13 @@
+# Local agent skills (never redistributed inside app)
+.agents/
+.agent/
+
+# Godot 4+ specific ignores
+.godot/
+*.translation
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+*.tmp
+*.log

@@ -1,0 +1,75 @@
+{
+  "skills": {
+    "accessibility-engineer": {
+      "commit": "79e3398bee27664de70c7b97a30dd928f6fe7976",
+      "computedHash": "afdda052b3bd98630bd682818acba86cff88d0e6591075e4f1c582ae59a87811",
+      "skillPath": "skills/accessibility-engineer/SKILL.md",
+      "source": "mae616/design-skills",
+      "sourceType": "github"
+    },
+    "creative-coder": {
+      "commit": "79e3398bee27664de70c7b97a30dd928f6fe7976",
+      "computedHash": "698d16ca0252217150e10d33f727d7c45b8f51dc958dc087ba73ceed3929daeb",
+      "skillPath": "skills/creative-coder/SKILL.md",
+      "source": "mae616/design-skills",
+      "sourceType": "github"
+    },
+    "design-systems": {
+      "commit": "e8dcf4e8737921a10088bd5c9eb65e81f74c051f",
+      "computedHash": "8c9c40c057cc5210bd677d36df2913f4b84d726e8ad171fa28b7f7cacd075b61",
+      "skillPath": "skills/design-systems/SKILL.md",
+      "source": "omer-metin/skills-for-antigravity",
+      "sourceType": "github"
+    },
+    "frontend-design": {
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "godot": {
+      "commit": "0eda342bd043cebc7144e67473077402f8ae5e8c",
+      "computedHash": "c8256f42b90a55f318549a2c0cf1edf1d166ac3da6c1f3626ce83fede13804ef",
+      "skillPath": "plugins/godot/skills/godot/SKILL.md",
+      "source": "mszylkowski/agents",
+      "sourceType": "github"
+    },
+    "godot-ui-audit": {
+      "commit": "0eda342bd043cebc7144e67473077402f8ae5e8c",
+      "computedHash": "980cb514cd3718666e98a44b83ce53c3fc97f2e4fd0adf851ea4f3f554b2006b",
+      "skillPath": "plugins/godot/skills/godot-ui-audit/SKILL.md",
+      "source": "mszylkowski/agents",
+      "sourceType": "github"
+    },
+    "godot-ui-control": {
+      "commit": "fa225efc335f1b5f0cbd1693418417b7594d5f17",
+      "computedHash": "3c389606b5f71e0bf5c639c156a7a53fb1c3ce958eb30ed8939e656273192f01",
+      "skillPath": "skills/godot/godot-ui-control/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "ui-designer": {
+      "commit": "79e3398bee27664de70c7b97a30dd928f6fe7976",
+      "computedHash": "eb6a0cd650277fc1ca8567795cfcc3a7ec2d8b27418b0ef0898648978cfff826",
+      "skillPath": "skills/ui-designer/SKILL.md",
+      "source": "mae616/design-skills",
+      "sourceType": "github"
+    },
+    "ui-ux-pro-max": {
+      "commit": "6232af2d96dd32274d7fbbac67c3ae3f3fffc71d",
+      "computedHash": "a9c6dc802575b1c8e4e270b26a9fa4f73e4040736210bb171c38c764e86278ef",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "usability-psychologist": {
+      "commit": "79e3398bee27664de70c7b97a30dd928f6fe7976",
+      "computedHash": "43540d34d20c970ff6bd67e073d33a66478155468cd493a8e1da8ae654f90dea",
+      "skillPath": "skills/usability-psychologist/SKILL.md",
+      "source": "mae616/design-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
