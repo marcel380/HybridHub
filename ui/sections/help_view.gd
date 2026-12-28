@@ -8,6 +8,16 @@ signal navigate_requested(section_id: String)
 
 const SECTION_ID := "help"
 
+var _updater: HubUpdater = null
+
+
+func bind_updater(updater: HubUpdater) -> void:
+	_updater = updater
+	if _updater != null:
+		_updater.up_to_date.connect(func(v: String) -> void:
+			status_requested.emit(StatusBanner.Level.INFO, "Hybrid Hub v%s ya está actualizado." % v)
+		)
+
 
 func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -65,12 +75,23 @@ func _init() -> void:
 	)
 	brow.add_child(logs_btn)
 
+	var upd_btn := Button.new()
+	upd_btn.text = "Buscar actualización del Hub"
+	upd_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	upd_btn.pressed.connect(func() -> void:
+		if _updater != null:
+			status_requested.emit(StatusBanner.Level.LOADING, "Comprobando actualizaciones de Hybrid Hub...")
+			_updater.check_for_updates()
+	)
+	brow.add_child(upd_btn)
+
 	var copy_btn := Button.new()
 	copy_btn.text = "Copiar diagnóstico"
 	copy_btn.theme_type_variation = &"PrimaryButton"
 	copy_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	copy_btn.pressed.connect(func() -> void:
-		var info := "Hybrid Hub v0.1.0 | Godot %s | OS: %s | Config: %s" % [
+		var info := "Hybrid Hub v%s | Godot %s | OS: %s | Config: %s" % [
+			HubUpdater.get_current_version(),
 			Engine.get_version_info().get("string", "4.8"),
 			OS.get_name(),
 			HubConfigStore.instance().get_resolved_config_path() if HubConfigStore.instance() else "",

@@ -196,6 +196,16 @@ func _run_all() -> void:
 	_assert(bool(rem_res["ok"]), "Removed imported project from Hub list")
 	_assert(FileAccess.file_exists(ext_proj_file), "Remove from list NEVER deletes original project files on disk")
 
+	# --- 5b. Safe Delete Project (moves folder to OS Trash & blocks unsafe paths) ---
+	_assert(not ProjectManager._is_safe_project_delete_path("C:/"), "Delete safety guard blocks drive root")
+	_assert(not ProjectManager._is_safe_project_delete_path(_sandbox_root), "Delete safety guard blocks folder without project.godot")
+	var del_target := pm.list_projects()[0]
+	var del_path := str(del_target["path"])
+	var del_res := pm.delete_project(str(del_target["id"]))
+	_assert(bool(del_res["ok"]), "delete_project succeeds on real verified project folder")
+	_assert(not DirAccess.dir_exists_absolute(del_path), "delete_project removes folder from disk (moved to Recycle Bin)")
+	_assert(pm.get_by_id(str(del_target["id"])).is_empty(), "delete_project removes project from Hub list")
+
 	# --- 6. Templates view + New Project Window & Import modal ---
 	_assert(win.get_section_view("templates") != null, "Templates catalog is available in ENGINE sidebar group")
 	win.open_new_project_wizard("platformer_2d")

@@ -6,21 +6,23 @@ extends PanelContainer
 signal open_requested(project_id: String, project_name: String)
 signal explorer_requested(project_id: String)
 signal remove_requested(project: Dictionary)
+signal delete_requested(project: Dictionary)
+signal version_changed(project_id: String, engine_id: String)
 
 
-static func create_row(proj: Dictionary) -> ProjectCard:
+static func create_row(proj: Dictionary, installed_engines: Array[Dictionary] = []) -> ProjectCard:
 	var card := ProjectCard.new()
-	card._build_row(proj)
+	card._build_row(proj, installed_engines)
 	return card
 
 
-static func create_card(proj: Dictionary) -> ProjectCard:
+static func create_card(proj: Dictionary, installed_engines: Array[Dictionary] = []) -> ProjectCard:
 	var card := ProjectCard.new()
-	card._build_card(proj)
+	card._build_card(proj, installed_engines)
 	return card
 
 
-func _build_row(proj: Dictionary) -> void:
+func _build_row(proj: Dictionary, installed_engines: Array[Dictionary] = []) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var is_ready := str(proj.get("status", "")) == "Ready"
 	var eng_ready := bool(proj.get("engine_ready", false))
@@ -59,12 +61,13 @@ func _build_row(proj: Dictionary) -> void:
 
 	top.add_child(_make_pill(str(proj.get("project_type", "Godot")), HubTheme.COLOR_TEXT_SECONDARY, HubTheme.COLOR_BG_ELEVATED))
 
-	var ver_text := str(proj.get("engine_version", ""))
-	if ver_text.is_empty():
-		ver_text = str(proj.get("engine_display", ""))
+	var pid := str(proj["id"])
+	if not installed_engines.is_empty():
+		top.add_child(_make_version_picker(pid, proj, installed_engines))
 	else:
-		ver_text = "v" + ver_text
-	top.add_child(_make_pill(ver_text, HubTheme.COLOR_ACCENT if eng_ready else HubTheme.COLOR_WARNING, HubTheme.COLOR_ACCENT_SOFT if eng_ready else HubTheme.COLOR_WARNING_BG))
+		var ver_text := str(proj.get("engine_version", ""))
+		ver_text = ("v" + ver_text) if not ver_text.is_empty() else str(proj.get("engine_display", ""))
+		top.add_child(_make_pill(ver_text, HubTheme.COLOR_ACCENT if eng_ready else HubTheme.COLOR_WARNING, HubTheme.COLOR_ACCENT_SOFT if eng_ready else HubTheme.COLOR_WARNING_BG))
 
 	var path_lbl := Label.new()
 	var date_str := _format_date(str(proj.get("last_opened", "")))
@@ -75,7 +78,6 @@ func _build_row(proj: Dictionary) -> void:
 	path_lbl.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_MUTED if is_ready else HubTheme.COLOR_ERROR)
 	info.add_child(path_lbl)
 
-	var pid := str(proj["id"])
 	var open_btn := Button.new()
 	open_btn.text = HubI18n.t("open")
 	open_btn.theme_type_variation = &"PrimaryButton"
@@ -98,8 +100,16 @@ func _build_row(proj: Dictionary) -> void:
 	rem_btn.pressed.connect(func() -> void: remove_requested.emit(proj))
 	hbox.add_child(rem_btn)
 
+	var del_btn := Button.new()
+	del_btn.text = HubI18n.t("delete")
+	del_btn.theme_type_variation = &"GhostButton"
+	del_btn.disabled = not is_ready
+	del_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	del_btn.pressed.connect(func() -> void: delete_requested.emit(proj))
+	hbox.add_child(del_btn)
 
-func _build_card(proj: Dictionary) -> void:
+
+func _build_card(proj: Dictionary, installed_engines: Array[Dictionary] = []) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var is_ready := str(proj.get("status", "")) == "Ready"
 	var eng_ready := bool(proj.get("engine_ready", false))
@@ -135,11 +145,25 @@ func _build_card(proj: Dictionary) -> void:
 
 	top.add_child(_make_pill(str(proj.get("project_type", "Godot")), HubTheme.COLOR_TEXT_SECONDARY, HubTheme.COLOR_BG_ELEVATED))
 
-	var meta := Label.new()
-	meta.text = "%s   |   %s" % [str(proj.get("engine_display", "")), _format_date(str(proj.get("last_opened", "")))]
-	meta.add_theme_font_size_override("font_size", 11)
-	meta.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY if eng_ready else HubTheme.COLOR_WARNING)
-	vbox.add_child(meta)
+	var pid := str(proj["id"])
+	if not installed_engines.is_empty():
+		var ver_row := HBoxContainer.new()
+		ver_row.add_theme_constant_override("separation", 6)
+		vbox.add_child(ver_row)
+		var picker := _make_version_picker(pid, proj, installed_engines)
+		picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ver_row.add_child(picker)
+		var dt := Label.new()
+		dt.text = _format_date(str(proj.get("last_opened", "")))
+		dt.add_theme_font_size_override("font_size", 11)
+		dt.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_MUTED)
+		ver_row.add_child(dt)
+	else:
+		var meta := Label.new()
+		meta.text = "%s   |   %s" % [str(proj.get("engine_display", "")), _format_date(str(proj.get("last_opened", "")))]
+		meta.add_theme_font_size_override("font_size", 11)
+		meta.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_SECONDARY if eng_ready else HubTheme.COLOR_WARNING)
+		vbox.add_child(meta)
 
 	var path_lbl := Label.new()
 	path_lbl.text = str(proj.get("path", ""))
@@ -153,7 +177,6 @@ func _build_card(proj: Dictionary) -> void:
 	actions.add_theme_constant_override("separation", 6)
 	vbox.add_child(actions)
 
-	var pid := str(proj["id"])
 	var open_btn := Button.new()
 	open_btn.text = HubI18n.t("open")
 	open_btn.theme_type_variation = &"PrimaryButton"
@@ -176,6 +199,46 @@ func _build_card(proj: Dictionary) -> void:
 	rem_btn.theme_type_variation = &"GhostButton"
 	rem_btn.pressed.connect(func() -> void: remove_requested.emit(proj))
 	actions.add_child(rem_btn)
+
+	var del_btn := Button.new()
+	del_btn.text = HubI18n.t("delete")
+	del_btn.theme_type_variation = &"GhostButton"
+	del_btn.disabled = not is_ready
+	del_btn.pressed.connect(func() -> void: delete_requested.emit(proj))
+	actions.add_child(del_btn)
+
+
+func _make_version_picker(project_id: String, proj: Dictionary, installed_engines: Array[Dictionary]) -> OptionButton:
+	var picker := OptionButton.new()
+	picker.add_theme_font_size_override("font_size", 11)
+	picker.tooltip_text = HubI18n.t("engine_version")
+	picker.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var assigned_id := str(proj.get("engine_id", "")).strip_edges()
+	var selected_idx := -1
+	var engine_ids: Array[String] = []
+	for i in installed_engines.size():
+		var eng: Dictionary = installed_engines[i]
+		var eid := str(eng.get("id", ""))
+		var label := "v%s" % str(eng.get("version", ""))
+		if str(eng.get("channel", "Stable")) != "Stable":
+			label += " (%s)" % str(eng["channel"])
+		picker.add_item(label, i)
+		engine_ids.append(eid)
+		if eid == assigned_id:
+			selected_idx = i
+	if selected_idx == -1:
+		var missing_ver := str(proj.get("engine_version", ""))
+		var placeholder := ("v%s (!)" % missing_ver) if not missing_ver.is_empty() else "—"
+		picker.add_item(placeholder, installed_engines.size())
+		picker.set_item_disabled(installed_engines.size(), true)
+		picker.select(installed_engines.size())
+	else:
+		picker.select(selected_idx)
+	picker.item_selected.connect(func(idx: int) -> void:
+		if idx >= 0 and idx < engine_ids.size():
+			version_changed.emit(project_id, engine_ids[idx])
+	)
+	return picker
 
 
 static func _make_pill(text_val: String, fg: Color, bg: Color) -> PanelContainer:

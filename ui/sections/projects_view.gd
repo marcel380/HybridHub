@@ -137,7 +137,10 @@ func bind_manager(pm: ProjectManager, vm: EngineVersionManager = null) -> void:
 	_vm = vm
 	_manager.projects_changed.connect(func(_items: Array[Dictionary]) -> void: refresh_list())
 	if _vm != null:
-		_vm.installed_changed.connect(func(_items: Array[Dictionary]) -> void: _update_onboarding())
+		_vm.installed_changed.connect(func(_items: Array[Dictionary]) -> void:
+			_update_onboarding()
+			refresh_list()
+		)
 	_update_onboarding()
 	refresh_list()
 
@@ -204,6 +207,12 @@ func refresh_list() -> void:
 			_empty_state.configure("projects", HubI18n.t("no_projects_title"), HubI18n.t("no_projects_desc"), HubI18n.t("new_project"), HubI18n.t("import_project"))
 		return
 
+	var ready_engines: Array[Dictionary] = []
+	if _vm != null:
+		for eng in _vm.get_installed():
+			if str(eng.get("status", "")) == "Ready":
+				ready_engines.append(eng)
+
 	if _view_mode == "cards":
 		var grid := GridContainer.new()
 		grid.columns = 2
@@ -213,7 +222,7 @@ func refresh_list() -> void:
 		_scroll.add_child(grid)
 		_items_host = grid
 		for proj in filtered:
-			var card := ProjectCard.create_card(proj)
+			var card := ProjectCard.create_card(proj, ready_engines)
 			_connect_card(card)
 			grid.add_child(card)
 	else:
@@ -223,7 +232,7 @@ func refresh_list() -> void:
 		_scroll.add_child(list)
 		_items_host = list
 		for proj in filtered:
-			var row := ProjectCard.create_row(proj)
+			var row := ProjectCard.create_row(proj, ready_engines)
 			_connect_card(row)
 			list.add_child(row)
 
@@ -232,6 +241,8 @@ func _connect_card(card: ProjectCard) -> void:
 	card.open_requested.connect(_on_open_project)
 	card.explorer_requested.connect(_on_show_in_explorer)
 	card.remove_requested.connect(_on_remove_project)
+	card.delete_requested.connect(_on_delete_project)
+	card.version_changed.connect(_on_change_project_version)
 
 
 func _filter_and_sort(items: Array[Dictionary]) -> Array[Dictionary]:
@@ -292,4 +303,35 @@ func _on_remove_project(proj: Dictionary) -> void:
 		HubI18n.t("remove"),
 		false,
 		do_remove
+	)
+
+
+func _on_change_project_version(project_id: String, engine_id: String) -> void:
+	if _manager == null:
+		return
+	var res := _manager.assign_engine_version(project_id, engine_id)
+	if bool(res["ok"]):
+		var p := _manager.get_by_id(project_id)
+		status_requested.emit(StatusBanner.Level.SUCCESS, "'%s' -> %s" % [str(p.get("name", "")), str(p.get("engine_display", ""))])
+	else:
+		status_requested.emit(StatusBanner.Level.ERROR, str(res["error"]))
+
+
+func _on_delete_project(proj: Dictionary) -> void:
+	if _manager == null:
+		return
+	var pid := str(proj["id"])
+	var do_delete := func() -> void:
+		var res := _manager.delete_project(pid)
+		if bool(res["ok"]):
+			status_requested.emit(StatusBanner.Level.INFO, "Deleted '%s' (moved to Recycle Bin)." % proj["name"])
+		else:
+			status_requested.emit(StatusBanner.Level.ERROR, str(res["error"]))
+
+	confirm_requested.emit(
+		"%s '%s'?" % [HubI18n.t("delete"), str(proj["name"])],
+		"The project folder will be moved to the Recycle Bin and removed from Hybrid Hub:\n%s" % str(proj["path"]),
+		HubI18n.t("delete"),
+		true,
+		do_delete
 	)

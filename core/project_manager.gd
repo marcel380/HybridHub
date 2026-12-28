@@ -514,6 +514,51 @@ func remove_from_list(project_id: String) -> Dictionary:
 	return {"ok": false, "error": "Project not found in list."}
 
 
+## Moves the project folder to the OS Recycle Bin / Trash and removes it from Hub.
+## Strictly validates that the target is a real Godot project folder before touching disk.
+func delete_project(project_id: String) -> Dictionary:
+	var idx := -1
+	for i in _projects.size():
+		if str(_projects[i]["id"]) == project_id:
+			idx = i
+			break
+	if idx == -1:
+		return {"ok": false, "error": "Project not found in list."}
+
+	var proj_path := PackageSecurity.normalize_path(str(_projects[idx]["path"]))
+	if not _is_safe_project_delete_path(proj_path):
+		return {"ok": false, "error": "Safety block: path is not a valid removable Godot project folder (%s)." % proj_path}
+
+	var trash_err := OS.move_to_trash(proj_path)
+	if trash_err != OK or DirAccess.dir_exists_absolute(proj_path):
+		return {"ok": false, "error": "Could not delete project folder (close Hybrid Engine if this project is open): %s" % proj_path}
+
+	_projects.remove_at(idx)
+	save_projects()
+	projects_changed.emit(list_projects())
+	return {"ok": true, "trashed": true, "error": ""}
+
+
+static func _is_safe_project_delete_path(proj_path: String) -> bool:
+	var clean := PackageSecurity.normalize_path(proj_path)
+	if clean.length() < 4 or not DirAccess.dir_exists_absolute(clean):
+		return false
+	# Never delete drive roots (e.g. C: or C:/) or folders without project.godot
+	if clean.ends_with(":") or clean.ends_with(":/") or not FileAccess.file_exists(clean + "/project.godot"):
+		return false
+	var low := clean.to_lower()
+	var hub_dir := PackageSecurity.normalize_path(ProjectSettings.globalize_path("res://")).to_lower()
+	if low == hub_dir:
+		return false
+	var cfg := HubConfigStore.instance()
+	if cfg != null:
+		for key in ["projects_dir", "installs_dir", "templates_dir", "downloads_dir"]:
+			var protected := PackageSecurity.normalize_path(str(cfg.get_value(key, ""))).to_lower()
+			if not protected.is_empty() and low == protected:
+				return false
+	return true
+
+
 func assign_engine_version(project_id: String, engine_id: String, write_meta_file: bool = true) -> Dictionary:
 	if _version_manager == null:
 		return {"ok": false, "error": "Version manager unavailable."}

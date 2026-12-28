@@ -45,7 +45,9 @@ var _import_project_modal: ImportProjectModal
 var _version_manager: EngineVersionManager
 var _project_manager: ProjectManager
 var _team_client: HybridTeamClient
+var _hub_updater: HubUpdater
 var _team_status_btn: Button
+var _update_hub_btn: Button
 
 var _nav_buttons: Dictionary = {}
 var _sections: Dictionary = {}
@@ -77,6 +79,16 @@ func _ready() -> void:
 		show_status(StatusBanner.Level.WARNING, "Conflicto en '%s': %s" % [pname, ", ".join(files)])
 	)
 
+	_hub_updater = HubUpdater.new()
+	add_child(_hub_updater)
+	_hub_updater.update_available.connect(_on_hub_update_available)
+	_hub_updater.update_progress.connect(func(_st: String, msg: String) -> void:
+		show_status(StatusBanner.Level.LOADING, msg)
+	)
+	_hub_updater.update_failed.connect(func(msg: String) -> void:
+		show_status(StatusBanner.Level.ERROR, msg)
+	)
+
 	_build_shell()
 	_build_sections()
 
@@ -97,6 +109,9 @@ func _ready() -> void:
 		if _sections.has(saved):
 			start_section = saved
 	select_section(start_section)
+
+	if DisplayServer.get_name() != "headless":
+		_hub_updater.check_for_updates()
 
 
 func _build_shell() -> void:
@@ -145,7 +160,7 @@ func _build_shell() -> void:
 	_brand_text_box.add_child(brand_title)
 
 	var brand_ver := Label.new()
-	brand_ver.text = "v0.1.0"
+	brand_ver.text = "v" + HubUpdater.get_current_version()
 	brand_ver.add_theme_font_size_override("font_size", 11)
 	brand_ver.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_MUTED)
 	_brand_text_box.add_child(brand_ver)
@@ -230,6 +245,13 @@ func _build_shell() -> void:
 	_header_title.add_theme_font_size_override("font_size", 20)
 	header_row.add_child(_header_title)
 
+	_update_hub_btn = Button.new()
+	_update_hub_btn.visible = false
+	_update_hub_btn.theme_type_variation = &"PrimaryButton"
+	_update_hub_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_update_hub_btn.pressed.connect(_on_update_hub_pressed)
+	header_row.add_child(_update_hub_btn)
+
 	_refresh_btn = Button.new()
 	_refresh_btn.theme_type_variation = &"IconButton"
 	_refresh_btn.icon = HubIcons.get_icon("refresh", HubTheme.COLOR_TEXT_SECONDARY)
@@ -303,6 +325,9 @@ func _build_sections() -> void:
 	var downloads_view := DownloadsView.new()
 	downloads_view.bind_manager(_version_manager)
 
+	var help_view := HelpView.new()
+	help_view.bind_updater(_hub_updater)
+
 	var views: Array[Control] = [
 		projects_view,
 		team_view,
@@ -313,7 +338,7 @@ func _build_sections() -> void:
 		downloads_view,
 		SettingsView.new(),
 		AccountView.new(),
-		HelpView.new(),
+		help_view,
 	]
 	for view in views:
 		view.visible = false
@@ -366,6 +391,31 @@ func select_section(section_id: String) -> void:
 
 func get_team_client() -> HybridTeamClient:
 	return _team_client
+
+
+func get_hub_updater() -> HubUpdater:
+	return _hub_updater
+
+
+func _on_hub_update_available(info: Dictionary) -> void:
+	if _update_hub_btn != null:
+		_update_hub_btn.text = "Actualizar Hub v%s" % str(info.get("version", ""))
+		_update_hub_btn.visible = true
+
+
+func _on_update_hub_pressed() -> void:
+	var info: Dictionary = _hub_updater.get_available_update()
+	if info.is_empty():
+		return
+	var ver := str(info.get("version", ""))
+	open_confirmation(
+		"Actualizar Hybrid Hub a v%s" % ver,
+		"Se descargará Hybrid Hub v%s desde GitHub (SHA-256 verificado) y se reiniciará la app.\nTus proyectos y versiones del motor NO se borrarán." % ver,
+		"Actualizar ahora",
+		false,
+		func() -> void:
+			_hub_updater.download_and_apply_update(info)
+	)
 
 
 func _on_team_connection_changed(label: String, detail: String) -> void:
