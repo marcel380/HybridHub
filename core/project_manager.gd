@@ -331,6 +331,30 @@ func create_project(spec: Dictionary) -> Dictionary:
 			tpl_file.close()
 			for token in replacements:
 				content = content.replace(token, str(replacements[token]))
+			# Automatically enable Hybrid Engine realistic 3D defaults for new 3D Forward+ projects on Hybrid >= 1.0.0
+			# (user can toggle or disable anytime in Project Settings -> Hybrid Engine).
+			var is_3d_tpl := template_id.to_lower().contains("3d") or str(tpl.get("category", "")).to_lower().contains("3d")
+			if is_3d_tpl and renderer == "Forward+" and EngineVersionManager.compare_semver(engine_version, "1.0.0") >= 0:
+				if not content.contains("[hybrid_engine]"):
+					content += "\n[hybrid_engine]\n\n"
+					content += "graphics/enabled=true\n"
+					content += "graphics/preset=2\n"
+					content += "graphics/ray_tracing_gi=2\n"
+					content += "graphics/detailed_shadows=true\n"
+					content += "graphics/shadow_quality=1\n"
+					content += "graphics/advanced_reflections=true\n"
+					content += "graphics/volumetric_atmosphere=true\n"
+					content += "graphics/cinematic_post_fx=true\n"
+					content += "graphics/override_world_environment=true\n"
+					content += "graphics/auto_realistic_sky=true\n"
+					content += "graphics/occlusion_and_lod_boost=true\n"
+					content += "physics/enhanced_3d_physics=true\n"
+					content += "physics/physics_interpolation_3d=true\n"
+				if not content.contains("[physics]"):
+					content += "\n[physics]\n\n"
+					content += "3d/physics_engine=\"Jolt Physics\"\n"
+					content += "common/max_physics_steps_per_frame=8\n"
+					content += "common/physics_interpolation=true\n"
 			var out_proj := FileAccess.open(target_dir + "/project.godot", FileAccess.WRITE)
 			if out_proj == null:
 				return {"ok": false, "error": "Failed writing project.godot"}
