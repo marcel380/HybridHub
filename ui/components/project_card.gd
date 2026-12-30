@@ -8,6 +8,7 @@ signal explorer_requested(project_id: String)
 signal remove_requested(project: Dictionary)
 signal delete_requested(project: Dictionary)
 signal version_changed(project_id: String, engine_id: String)
+signal upgrade_requested(project: Dictionary, target_engine_id: String)
 
 
 static func create_row(proj: Dictionary, installed_engines: Array[Dictionary] = []) -> ProjectCard:
@@ -77,6 +78,16 @@ func _build_row(proj: Dictionary, installed_engines: Array[Dictionary] = []) -> 
 	path_lbl.add_theme_font_size_override("font_size", 11)
 	path_lbl.add_theme_color_override("font_color", HubTheme.COLOR_TEXT_MUTED if is_ready else HubTheme.COLOR_ERROR)
 	info.add_child(path_lbl)
+
+	var upgrade_eng: Dictionary = proj.get("upgrade_available_engine", {})
+	if is_ready and not upgrade_eng.is_empty():
+		var up_btn := Button.new()
+		up_btn.text = "↑ v%s" % str(upgrade_eng.get("version", ""))
+		up_btn.tooltip_text = "Actualizar proyecto a %s (crea copia de seguridad automática)" % str(upgrade_eng.get("name", ""))
+		up_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var target_eid := str(upgrade_eng.get("id", ""))
+		up_btn.pressed.connect(func() -> void: upgrade_requested.emit(proj, target_eid))
+		hbox.add_child(up_btn)
 
 	var open_btn := Button.new()
 	open_btn.text = HubI18n.t("open")
@@ -183,6 +194,16 @@ func _build_card(proj: Dictionary, installed_engines: Array[Dictionary] = []) ->
 	open_btn.disabled = (not is_ready) or (not eng_ready)
 	open_btn.pressed.connect(func() -> void: open_requested.emit(pid, str(proj["name"])))
 	actions.add_child(open_btn)
+
+	var upgrade_eng: Dictionary = proj.get("upgrade_available_engine", {})
+	if is_ready and not upgrade_eng.is_empty():
+		var up_btn := Button.new()
+		up_btn.text = "↑ v%s" % str(upgrade_eng.get("version", ""))
+		up_btn.tooltip_text = "Actualizar proyecto a %s (crea copia de seguridad automática)" % str(upgrade_eng.get("name", ""))
+		up_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var target_eid := str(upgrade_eng.get("id", ""))
+		up_btn.pressed.connect(func() -> void: upgrade_requested.emit(proj, target_eid))
+		actions.add_child(up_btn)
 
 	var exp_btn := Button.new()
 	exp_btn.text = HubI18n.t("folder")

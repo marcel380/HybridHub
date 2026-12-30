@@ -108,6 +108,9 @@ func list_projects() -> Array[Dictionary]:
 			var fallback_ver := str(item.get("engine_version", ""))
 			item["engine_display"] = ("v%s (Not installed)" % fallback_ver) if not fallback_ver.is_empty() else "Unassigned"
 
+		# Detect if a newer Ready installed engine exists so the Hub can offer 1-click project upgrade
+		item["upgrade_available_engine"] = _find_newer_installed_engine(str(item.get("engine_version", "")))
+
 		out.append(item)
 	return out
 
@@ -582,6 +585,66 @@ func assign_engine_version(project_id: String, engine_id: String, write_meta_fil
 			projects_changed.emit(list_projects())
 			return {"ok": true, "error": ""}
 	return {"ok": false, "error": "Project not found."}
+
+
+func analyze_project_upgrade(project_id: String, target_engine_id: String) -> Dictionary:
+	if _version_manager == null:
+		return {"ok": false, "error": "Version manager unavailable."}
+	var proj := get_by_id(project_id)
+	if proj.is_empty():
+		return {"ok": false, "error": "Project not found."}
+	var eng := _version_manager.registry.get_by_id(target_engine_id)
+	if eng.is_empty() or str(eng.get("status", "")) != "Ready":
+		return {"ok": false, "error": "Target Hybrid Engine version is not installed or ready."}
+	return ProjectUpgrader.analyze_upgrade(str(proj["path"]), str(proj.get("engine_version", "")), eng)
+
+
+func upgrade_project_to_engine(project_id: String, target_engine_id: String, run_engine_import: bool = true) -> Dictionary:
+	if _version_manager == null:
+		return {"ok": false, "error": "Version manager unavailable."}
+	var proj := get_by_id(project_id)
+	if proj.is_empty():
+		return {"ok": false, "error": "Project not found."}
+	var eng := _version_manager.registry.get_by_id(target_engine_id)
+	if eng.is_empty() or str(eng.get("status", "")) != "Ready":
+		return {"ok": false, "error": "Target Hybrid Engine version is not installed or ready."}
+
+	var res := ProjectUpgrader.upgrade_project(
+		str(proj["path"]),
+		str(proj.get("engine_version", "")),
+		eng,
+		run_engine_import
+	)
+	if not bool(res["ok"]):
+		return res
+
+	for i in _projects.size():
+		if str(_projects[i]["id"]) == project_id:
+			_projects[i]["engine_id"] = target_engine_id
+			_projects[i]["engine_version"] = str(eng["version"])
+			_projects[i]["imported"] = false
+			break
+	save_projects()
+	projects_changed.emit(list_projects())
+	return res
+
+
+func _find_newer_installed_engine(current_version: String) -> Dictionary:
+	if _version_manager == null:
+		return {}
+	var best: Dictionary = {}
+	var cur := current_version.strip_edges()
+	for eng in _version_manager.get_installed():
+		if str(eng.get("status", "")) != "Ready":
+			continue
+		var v := str(eng.get("version", "")).strip_edges()
+		if v.is_empty():
+			continue
+		if not cur.is_empty() and EngineVersionManager.compare_semver(v, cur) <= 0:
+			continue
+		if best.is_empty() or EngineVersionManager.compare_semver(v, str(best.get("version", "0.0.0"))) > 0:
+			best = eng
+	return best
 
 
 static func read_hybrid_metadata(project_dir: String) -> Dictionary:

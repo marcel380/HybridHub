@@ -243,6 +243,7 @@ func _connect_card(card: ProjectCard) -> void:
 	card.remove_requested.connect(_on_remove_project)
 	card.delete_requested.connect(_on_delete_project)
 	card.version_changed.connect(_on_change_project_version)
+	card.upgrade_requested.connect(_on_upgrade_project)
 
 
 func _filter_and_sort(items: Array[Dictionary]) -> Array[Dictionary]:
@@ -309,12 +310,66 @@ func _on_remove_project(proj: Dictionary) -> void:
 func _on_change_project_version(project_id: String, engine_id: String) -> void:
 	if _manager == null:
 		return
+	var proj := _manager.get_by_id(project_id)
+	var plan := _manager.analyze_project_upgrade(project_id, engine_id)
+	if bool(plan.get("ok", false)) and bool(plan.get("is_upgrade", false)):
+		_on_upgrade_project(proj, engine_id)
+		return
 	var res := _manager.assign_engine_version(project_id, engine_id)
 	if bool(res["ok"]):
 		var p := _manager.get_by_id(project_id)
 		status_requested.emit(StatusBanner.Level.SUCCESS, "'%s' -> %s" % [str(p.get("name", "")), str(p.get("engine_display", ""))])
 	else:
 		status_requested.emit(StatusBanner.Level.ERROR, str(res["error"]))
+
+
+func _on_upgrade_project(proj: Dictionary, target_engine_id: String) -> void:
+	if _manager == null or proj.is_empty():
+		return
+	var pid := str(proj["id"])
+	var plan := _manager.analyze_project_upgrade(pid, target_engine_id)
+	if not bool(plan.get("ok", false)):
+		status_requested.emit(StatusBanner.Level.ERROR, str(plan.get("error", "Upgrade analysis failed.")))
+		refresh_list()
+		return
+
+	var target_name := str(plan.get("target_name", ""))
+	var from_ver := str(plan.get("from_version", ""))
+	var target_ver := str(plan.get("target_version", ""))
+	var lines: Array[String] = [
+		"Se actualizará '%s' de v%s → v%s (%s)." % [str(proj["name"]), from_ver if not from_ver.is_empty() else "?", target_ver, target_name],
+		"Se creará automáticamente una copia de seguridad en .hybrid/backups/ antes de cambiar archivos.\n",
+		"Acciones de migración:",
+	]
+	for ch in plan.get("changes", []):
+		lines.append("• %s" % str(ch))
+	var warns: Array = plan.get("warnings", [])
+	if not warns.is_empty():
+		lines.append("\nAvisos detectados:")
+		for w in warns:
+			lines.append("! %s" % str(w))
+
+	var do_upgrade := func() -> void:
+		status_requested.emit(StatusBanner.Level.INFO, "Actualizando '%s' a %s..." % [str(proj["name"]), target_name])
+		var res := _manager.upgrade_project_to_engine(pid, target_engine_id, true)
+		if bool(res["ok"]):
+			var n_changes: int = (res.get("applied_changes", []) as Array).size()
+			var imp_note := "Verificado con --import OK." if bool(res.get("import_ok", false)) else "Migrado con avisos (ver .hybrid/last_upgrade_report.json)."
+			status_requested.emit(
+				StatusBanner.Level.SUCCESS,
+				"'%s' actualizado a %s (%d cambios, backup guardado). %s" % [str(proj["name"]), target_name, n_changes, imp_note]
+			)
+		else:
+			status_requested.emit(StatusBanner.Level.ERROR, str(res["error"]))
+			refresh_list()
+
+	confirm_requested.emit(
+		"Actualizar proyecto a %s" % target_name,
+		"\n".join(lines),
+		"Actualizar proyecto",
+		false,
+		do_upgrade
+	)
 
 
 func _on_delete_project(proj: Dictionary) -> void:
