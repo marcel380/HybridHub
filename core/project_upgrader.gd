@@ -15,6 +15,11 @@ const LEGACY_KEY_RENAMES := {
 	"hybrid_engine/graphics/override_enabled": "hybrid_engine/graphics/enabled",
 }
 
+const LEGACY_SCENE_PROP_RENAMES := {
+	"hybrid_graphics_enabled": "enabled",
+	"water_wind_speed": "wind_speed",
+}
+
 
 static func get_capabilities_for_version(engine_version: String) -> Array[String]:
 	var caps: Array[String] = ["godot_4_8_base"]
@@ -23,15 +28,24 @@ static func get_capabilities_for_version(engine_version: String) -> Array[String
 		caps.append("jolt_physics_3d")
 	if EngineVersionManager.compare_semver(engine_version, "1.1.0") >= 0:
 		caps.append("hybrid_water_3d")
+	if EngineVersionManager.compare_semver(engine_version, "3.0.0") >= 0:
+		caps.append("hybrid_world")
+		caps.append("hybrid_render")
+		caps.append("hybrid_character")
+		caps.append("hybrid_physics")
+		caps.append("hybrid_ai")
+		caps.append("hybrid_gameplay")
+		caps.append("hybrid_audio")
+		caps.append("hybrid_ux")
 	return caps
 
 
 static func get_target_godot_feature(engine_version: String) -> String:
-	# Hybrid Engine 0.x and 1.x are built on Godot 4.8-stable format.
+	# Hybrid Engine 0.x, 1.x, 2.x and 3.x are built on Godot 4.8-stable format.
 	var parts := engine_version.strip_edges().trim_prefix("v").split("-")[0].split(".")
 	if parts.size() >= 2 and parts[0].is_valid_int():
 		var major := int(parts[0])
-		if major <= 1:
+		if major <= 3:
 			return "4.8"
 		return "%s.%s" % [parts[0], parts[1]]
 	return "4.8"
@@ -88,12 +102,16 @@ static func analyze_upgrade(project_dir: String, from_version: String, target_en
 		if phys_eng.is_empty() or phys_eng == "DEFAULT":
 			changes.append("Actualizar física 3D estándar a 'Jolt Physics' (norma Hybrid Engine >= 1.0.0).")
 
-	# 4. Scan project scripts & shaders for deprecated keys or compatibility advisories
+	# 4. Scan project scripts, scenes (.tscn/.tres) & shaders for deprecated keys or compatibility advisories
 	var scan := _scan_project_files(root)
 	legacy_scripts = scan["legacy_scripts"]
+	var legacy_scenes: Array[String] = scan["legacy_scenes"]
+	var diff_preview: Array[String] = scan["diff_preview"]
 	warnings.append_array(scan["warnings"])
 	if not legacy_scripts.is_empty():
 		changes.append("Actualizar referencias obsoletas en %d script(s) GDScript." % legacy_scripts.size())
+	if not legacy_scenes.is_empty():
+		changes.append("Migrar propiedades renombradas en %d archivo(s) .tscn/.tres." % legacy_scenes.size())
 
 	# 5. Metadata & cache refresh
 	var caps := get_capabilities_for_version(target_ver)
@@ -109,8 +127,10 @@ static func analyze_upgrade(project_dir: String, from_version: String, target_en
 		"target_name": target_name,
 		"is_upgrade": cmp > 0,
 		"changes": changes,
+		"diff_preview": diff_preview,
 		"warnings": warnings,
 		"legacy_scripts": legacy_scripts,
+		"legacy_scenes": legacy_scenes,
 		"capabilities": caps,
 		"error": "",
 	}
@@ -139,7 +159,11 @@ static func upgrade_project(
 
 	# 1. Create automatic timestamped backup before ANY modification
 	var legacy_scripts: Array[String] = plan["legacy_scripts"]
-	var backup_res := _create_backup(root, from_version, target_ver, legacy_scripts)
+	var legacy_scenes: Array[String] = plan.get("legacy_scenes", [])
+	var all_backup_extras: Array[String] = []
+	all_backup_extras.append_array(legacy_scripts)
+	all_backup_extras.append_array(legacy_scenes)
+	var backup_res := _create_backup(root, from_version, target_ver, all_backup_extras)
 	if not bool(backup_res["ok"]):
 		return {"ok": false, "error": "Backup failed — upgrade aborted safely: %s" % str(backup_res["error"])}
 	var backup_dir := str(backup_res["backup_dir"])
@@ -226,6 +250,24 @@ static func upgrade_project(
 				wf.store_string(updated)
 				wf.close()
 				applied.append("Updated legacy references in %s" % rel_script)
+
+	# 3b. Migrate renamed properties in .tscn / .tres files (#106 ProjectUpgrader v2)
+	for rel_scn in legacy_scenes:
+		var abs_scn := root + "/" + rel_scn
+		var sf2 := FileAccess.open(abs_scn, FileAccess.READ)
+		if sf2 == null:
+			continue
+		var txt2 := sf2.get_as_text()
+		sf2.close()
+		var updated2 := txt2
+		for old_prop in LEGACY_SCENE_PROP_RENAMES:
+			updated2 = updated2.replace(str(old_prop) + " =", str(LEGACY_SCENE_PROP_RENAMES[old_prop]) + " =")
+		if updated2 != txt2:
+			var wf2 := FileAccess.open(abs_scn, FileAccess.WRITE)
+			if wf2 != null:
+				wf2.store_string(updated2)
+				wf2.close()
+				applied.append("Migrated renamed properties in %s" % rel_scn)
 
 	# 4. Update .hybrid/project.json metadata
 	var now := Time.get_datetime_string_from_system(false, false)
@@ -381,12 +423,14 @@ static func _ensure_config_version_header(proj_file: String) -> void:
 
 static func _scan_project_files(root: String) -> Dictionary:
 	var legacy_scripts: Array[String] = []
+	var legacy_scenes: Array[String] = []
+	var diff_preview: Array[String] = []
 	var warnings: Array[String] = []
-	_walk_dir_scan(root, "", legacy_scripts, warnings)
-	return {"legacy_scripts": legacy_scripts, "warnings": warnings}
+	_walk_dir_scan(root, "", legacy_scripts, legacy_scenes, diff_preview, warnings)
+	return {"legacy_scripts": legacy_scripts, "legacy_scenes": legacy_scenes, "diff_preview": diff_preview, "warnings": warnings}
 
 
-static func _walk_dir_scan(root: String, rel_dir: String, legacy_scripts: Array[String], warnings: Array[String]) -> void:
+static func _walk_dir_scan(root: String, rel_dir: String, legacy_scripts: Array[String], legacy_scenes: Array[String], diff_preview: Array[String], warnings: Array[String]) -> void:
 	var abs_dir := root if rel_dir.is_empty() else (root + "/" + rel_dir)
 	var da := DirAccess.open(abs_dir)
 	if da == null:
@@ -397,8 +441,8 @@ static func _walk_dir_scan(root: String, rel_dir: String, legacy_scripts: Array[
 		if fname != "." and fname != ".." and fname != ".godot" and fname != ".hybrid" and fname != ".git":
 			var rel_path := fname if rel_dir.is_empty() else (rel_dir + "/" + fname)
 			if da.current_is_dir():
-				_walk_dir_scan(root, rel_path, legacy_scripts, warnings)
-			elif fname.ends_with(".gd") or fname.ends_with(".gdshader"):
+				_walk_dir_scan(root, rel_path, legacy_scripts, legacy_scenes, diff_preview, warnings)
+			elif fname.ends_with(".gd") or fname.ends_with(".gdshader") or fname.ends_with(".tscn") or fname.ends_with(".tres"):
 				var f := FileAccess.open(root + "/" + rel_path, FileAccess.READ)
 				if f != null:
 					var content := f.get_as_text()
@@ -407,6 +451,13 @@ static func _walk_dir_scan(root: String, rel_dir: String, legacy_scripts: Array[
 						for old_key in LEGACY_KEY_RENAMES:
 							if content.contains(str(old_key)):
 								legacy_scripts.append(rel_path)
+								diff_preview.append("%s: %s -> %s" % [rel_path, old_key, LEGACY_KEY_RENAMES[old_key]])
+								break
+					elif fname.ends_with(".tscn") or fname.ends_with(".tres"):
+						for old_prop in LEGACY_SCENE_PROP_RENAMES:
+							if content.contains(str(old_prop) + " ="):
+								legacy_scenes.append(rel_path)
+								diff_preview.append("%s: %s -> %s" % [rel_path, old_prop, LEGACY_SCENE_PROP_RENAMES[old_prop]])
 								break
 					elif fname.ends_with(".gdshader"):
 						if content.contains("SCREEN_TEXTURE") or content.contains("DEPTH_TEXTURE"):

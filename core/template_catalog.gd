@@ -6,13 +6,17 @@ extends RefCounted
 ## Only templates whose manifest, cover artwork, and required files pass verification are exposed.
 
 const DISPLAY_ORDER := [
-	"empty_2d",
+	"open_world_3d",
+	"action_rpg_stylized",
+	"fps_tps_3d",
 	"platformer_2d",
+	"empty_3d",
+	"empty_2d",
 	"pixel_art_2d",
 	"rpg_2d",
-	"empty_3d",
 	"starter_3d",
 	"rpg_3d",
+	"hybrid_arena_3d",
 ]
 
 var _templates: Array[Dictionary] = []

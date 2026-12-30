@@ -9,6 +9,8 @@ signal remove_requested(project: Dictionary)
 signal delete_requested(project: Dictionary)
 signal version_changed(project_id: String, engine_id: String)
 signal upgrade_requested(project: Dictionary, target_engine_id: String)
+signal snapshot_requested(project: Dictionary)
+signal package_requested(project: Dictionary)
 
 
 static func create_row(proj: Dictionary, installed_engines: Array[Dictionary] = []) -> ProjectCard:
@@ -72,7 +74,15 @@ func _build_row(proj: Dictionary, installed_engines: Array[Dictionary] = []) -> 
 
 	var path_lbl := Label.new()
 	var date_str := _format_date(str(proj.get("last_opened", "")))
-	path_lbl.text = ("%s   |   %s" % [str(proj.get("path", "")), date_str]) if is_ready else ("Missing: " + str(proj.get("path", "")))
+	var health_str := ""
+	if is_ready:
+		var latest_v := str(proj.get("upgrade_available_engine", {}).get("version", str(proj.get("engine_version", "3.0.0"))))
+		var h := HubEcosystem.compute_project_health(str(proj.get("path", "")), str(proj.get("engine_version", "")), latest_v)
+		health_str = "   |   %.1f MB   |   %s" % [float(h.get("size_mb", 0.0)), str(h.get("compatibility_label", ""))]
+		var lb: Dictionary = h.get("last_benchmark", {})
+		if lb.has("avg_fps"):
+			health_str += "   |   %.0f FPS" % float(lb["avg_fps"])
+	path_lbl.text = ("%s   |   %s%s" % [str(proj.get("path", "")), date_str, health_str]) if is_ready else ("Missing: " + str(proj.get("path", "")))
 	path_lbl.tooltip_text = str(proj.get("path", ""))
 	path_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	path_lbl.add_theme_font_size_override("font_size", 11)
@@ -96,6 +106,22 @@ func _build_row(proj: Dictionary, installed_engines: Array[Dictionary] = []) -> 
 	open_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	open_btn.pressed.connect(func() -> void: open_requested.emit(pid, str(proj["name"])))
 	hbox.add_child(open_btn)
+
+	var snap_btn := Button.new()
+	snap_btn.text = "Snapshot"
+	snap_btn.tooltip_text = "Crear punto de control comprimido (.hybrid/snapshots/)"
+	snap_btn.disabled = not is_ready
+	snap_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	snap_btn.pressed.connect(func() -> void: snapshot_requested.emit(proj))
+	hbox.add_child(snap_btn)
+
+	var pkg_btn := Button.new()
+	pkg_btn.text = "Empaquetar"
+	pkg_btn.tooltip_text = "Empaquetar juego en 1 clic (ZIP distribuible)"
+	pkg_btn.disabled = not is_ready
+	pkg_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	pkg_btn.pressed.connect(func() -> void: package_requested.emit(proj))
+	hbox.add_child(pkg_btn)
 
 	var exp_btn := Button.new()
 	exp_btn.text = HubI18n.t("folder")
@@ -204,6 +230,22 @@ func _build_card(proj: Dictionary, installed_engines: Array[Dictionary] = []) ->
 		var target_eid := str(upgrade_eng.get("id", ""))
 		up_btn.pressed.connect(func() -> void: upgrade_requested.emit(proj, target_eid))
 		actions.add_child(up_btn)
+
+	var snap_btn := Button.new()
+	snap_btn.text = "Snapshot"
+	snap_btn.tooltip_text = "Crear punto de control comprimido (.hybrid/snapshots/)"
+	snap_btn.disabled = not is_ready
+	snap_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	snap_btn.pressed.connect(func() -> void: snapshot_requested.emit(proj))
+	actions.add_child(snap_btn)
+
+	var pkg_btn := Button.new()
+	pkg_btn.text = "Empaquetar"
+	pkg_btn.tooltip_text = "Empaquetar juego en 1 clic (ZIP distribuible)"
+	pkg_btn.disabled = not is_ready
+	pkg_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	pkg_btn.pressed.connect(func() -> void: package_requested.emit(proj))
+	actions.add_child(pkg_btn)
 
 	var exp_btn := Button.new()
 	exp_btn.text = HubI18n.t("folder")

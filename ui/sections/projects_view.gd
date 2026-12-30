@@ -244,6 +244,8 @@ func _connect_card(card: ProjectCard) -> void:
 	card.delete_requested.connect(_on_delete_project)
 	card.version_changed.connect(_on_change_project_version)
 	card.upgrade_requested.connect(_on_upgrade_project)
+	card.snapshot_requested.connect(_on_snapshot_project)
+	card.package_requested.connect(_on_package_project)
 
 
 func _filter_and_sort(items: Array[Dictionary]) -> Array[Dictionary]:
@@ -267,6 +269,24 @@ func _filter_and_sort(items: Array[Dictionary]) -> Array[Dictionary]:
 		3:
 			out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return EngineVersionManager.compare_semver(str(a.get("engine_version", "0.0.0")), str(b.get("engine_version", "0.0.0"))) > 0)
 	return out
+
+
+func _on_snapshot_project(proj: Dictionary) -> void:
+	var res := HubEcosystem.create_snapshot(str(proj.get("path", "")), "manual")
+	if bool(res.get("ok", false)):
+		status_requested.emit(StatusBanner.Level.SUCCESS, "Snapshot creado (%d archivos): %s" % [int(res.get("files_packed", 0)), str(res.get("snapshot_path", "")).get_file()])
+	else:
+		status_requested.emit(StatusBanner.Level.ERROR, str(res.get("error", "Error al crear snapshot.")))
+
+
+func _on_package_project(proj: Dictionary) -> void:
+	var cfg := HubConfigStore.instance()
+	var out_root := str(cfg.get_value("downloads_dir", HubConfigStore.get_default_downloads_dir())) if cfg else HubConfigStore.get_default_downloads_dir()
+	var res := HubEcosystem.package_game_project(str(proj.get("path", "")), out_root + "/GameExports", str(proj.get("name", "HybridGame")))
+	if bool(res.get("ok", false)):
+		status_requested.emit(StatusBanner.Level.SUCCESS, "Juego empaquetado (%d archivos): %s" % [int(res.get("file_count", 0)), str(res.get("zip_path", ""))])
+	else:
+		status_requested.emit(StatusBanner.Level.ERROR, str(res.get("error", "Error al empaquetar proyecto.")))
 
 
 func _on_open_project(project_id: String, proj_name: String) -> void:

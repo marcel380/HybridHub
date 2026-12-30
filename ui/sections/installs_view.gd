@@ -140,7 +140,7 @@ func _init() -> void:
 	avail_bar.add_theme_constant_override("separation", 8)
 	_available_container.add_child(avail_bar)
 
-	for ch in ["All", "Stable", "Preview", "Dev"]:
+	for ch in ["All", "Stable", "Beta", "Preview", "Dev"]:
 		var cbtn := Button.new()
 		cbtn.text = HubI18n.t("all") if ch == "All" else ch
 		cbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

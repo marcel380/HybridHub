@@ -640,7 +640,9 @@ static func detect_channel(tag: String, is_prerelease: bool) -> String:
 	var lower := tag.to_lower()
 	if lower.contains("dev") or lower.contains("alpha") or lower.contains("nightly"):
 		return "Dev"
-	if is_prerelease or lower.contains("beta") or lower.contains("rc") or lower.contains("preview"):
+	if lower.contains("beta"):
+		return "Beta"
+	if is_prerelease or lower.contains("rc") or lower.contains("preview"):
 		return "Preview"
 	return "Stable"
 
