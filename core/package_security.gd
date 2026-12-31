@@ -158,13 +158,18 @@ static func extract_zip_safely(zip_path: String, target_dir: String, temp_root: 
 
 
 static func find_engine_executable(root_dir: String) -> String:
-	var candidates := _collect_executables(normalize_path(root_dir), 0)
+	var norm_root := normalize_path(root_dir)
+	var candidates := _collect_executables(norm_root, 0)
 	if candidates.is_empty():
 		return ""
-	# Prefer non-console GUI editor executable matching hybrid/godot naming.
+	# Prefer root-level non-console Hybrid/Godot editor executable over nested helper tools (e.g. GodotSharp/Tools).
 	for path in candidates:
 		var lower := path.get_file().to_lower()
-		if (lower.contains("hybrid") or lower.contains("godot")) and not lower.contains("console"):
+		if path.get_base_dir() == norm_root and (lower.contains("hybrid") or lower.contains("godot")) and not lower.contains("console"):
+			return path
+	for path in candidates:
+		var lower := path.get_file().to_lower()
+		if (lower.contains("hybrid") or lower.contains("godot")) and not lower.contains("console") and not lower.begins_with("godottools."):
 			return path
 	for path in candidates:
 		if not path.get_file().to_lower().contains("console"):
