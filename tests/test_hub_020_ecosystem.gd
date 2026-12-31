@@ -17,8 +17,8 @@ func _init() -> void:
 func _run() -> void:
 	print("=== HYBRID HUB 0.2.0 ECOSYSTEM & UPGRADER v2 TEST ===")
 
-	# 1. Verify Hub version is 0.2.0
-	check(HubUpdater.get_current_version() == "0.2.0", "HubUpdater reports version 0.2.0")
+	# 1. Verify Hub version is >= 0.2.0
+	check(EngineVersionManager.compare_semver(HubUpdater.get_current_version(), "0.2.0") >= 0, "HubUpdater reports version >= 0.2.0 (" + HubUpdater.get_current_version() + ")")
 
 	# 2. Verify 5+ verified templates including new Hybrid 3.0.0 templates (#88)
 	var catalog := TemplateCatalog.new()

@@ -6,6 +6,7 @@ extends RefCounted
 ## Only templates whose manifest, cover artwork, and required files pass verification are exposed.
 
 const DISPLAY_ORDER := [
+	"world_studio_4_0",
 	"open_world_3d",
 	"action_rpg_stylized",
 	"fps_tps_3d",

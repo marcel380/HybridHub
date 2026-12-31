@@ -83,7 +83,7 @@ static func package_game_project(project_dir: String, output_root: String, proje
 	zp.write_file(JSON.stringify({
 		"name": safe_name,
 		"packaged_at": Time.get_datetime_string_from_system(false, false),
-		"hub_version": "0.2.0",
+		"hub_version": "0.3.0",
 		"file_count": count,
 	}, "\t").to_utf8_buffer())
 	zp.close_file()
@@ -208,7 +208,7 @@ static func check_toolchains() -> Dictionary:
 
 
 ## #112: Project Health Telemetry for Hub Project Cards (disk size, compatibility, last benchmark).
-static func compute_project_health(project_dir: String, engine_version: String, latest_engine_version: String = "3.0.0") -> Dictionary:
+static func compute_project_health(project_dir: String, engine_version: String, latest_engine_version: String = "4.0.0") -> Dictionary:
 	var root := PackageSecurity.normalize_path(project_dir)
 	var bytes := _dir_size_bytes(root, 0)
 	var size_mb := float(bytes) / 1048576.0
@@ -290,3 +290,265 @@ static func _dir_size_bytes(path: String, depth: int) -> int:
 		fn = da.get_next()
 	da.list_dir_end()
 	return total
+
+
+# ============================================================================
+# Hybrid Hub 0.3.0 Services (P071 - P080)
+# ============================================================================
+
+## P071: Universal search across projects, templates, subsystem demos, installs & docs.
+static func universal_search(query: String, projects: Array, templates: Array, installs: Array, docs: Array = []) -> Dictionary:
+	var q := query.strip_edges().to_lower()
+	var match_fn := func(item: Dictionary, keys: Array) -> bool:
+		if q.is_empty():
+			return true
+		for k in keys:
+			if str(item.get(k, "")).to_lower().contains(q):
+				return true
+		return false
+
+	var out_projects: Array = []
+	for p in projects:
+		if p is Dictionary and match_fn.call(p, ["name", "path", "engine_version"]):
+			out_projects.append(p)
+	var out_templates: Array = []
+	for t in templates:
+		if t is Dictionary and match_fn.call(t, ["id", "name", "description", "category"]):
+			out_templates.append(t)
+	var out_installs: Array = []
+	for i in installs:
+		if i is Dictionary and match_fn.call(i, ["id", "name", "version", "channel"]):
+			out_installs.append(i)
+	var out_demos: Array = []
+	for d in get_subsystem_demos():
+		if match_fn.call(d, ["id", "name", "subsystem", "description"]):
+			out_demos.append(d)
+	var out_docs: Array = []
+	for doc in docs:
+		if doc is Dictionary and match_fn.call(doc, ["title", "topic", "path"]):
+			out_docs.append(doc)
+
+	return {
+		"query": query,
+		"projects": out_projects,
+		"templates": out_templates,
+		"installs": out_installs,
+		"demos": out_demos,
+		"docs": out_docs,
+		"total_matches": out_projects.size() + out_templates.size() + out_installs.size() + out_demos.size() + out_docs.size(),
+	}
+
+
+## P072: Project Card Quick Actions descriptor (Editor, Play, Benchmark, Folder, Snapshot, Package).
+static func get_project_quick_actions(project: Dictionary) -> Array[Dictionary]:
+	var pdir := str(project.get("path", ""))
+	return [
+		{"id": "editor", "label": "Editor", "enabled": not pdir.is_empty()},
+		{"id": "play", "label": "Jugar", "enabled": not pdir.is_empty()},
+		{"id": "benchmark", "label": "Benchmark", "enabled": not pdir.is_empty()},
+		{"id": "folder", "label": "Carpeta", "enabled": not pdir.is_empty()},
+		{"id": "snapshot", "label": "Snapshot", "enabled": not pdir.is_empty()},
+		{"id": "package", "label": "Empaquetar", "enabled": not pdir.is_empty()},
+	]
+
+
+## P073: Clone project cleanly as an experiment omitting .godot/ and heavy backups.
+static func clone_project_as_experiment(source_dir: String, dest_parent_dir: String, clone_name: String) -> Dictionary:
+	var src := PackageSecurity.normalize_path(source_dir)
+	if not FileAccess.file_exists(src + "/project.godot"):
+		return {"ok": false, "error": "Source project.godot not found: %s" % src}
+	var safe_name := clone_name.strip_edges().validate_filename()
+	if safe_name.is_empty():
+		safe_name = src.get_file() + "_experiment"
+	var dst := PackageSecurity.normalize_path(dest_parent_dir) + "/" + safe_name
+	if DirAccess.dir_exists_absolute(dst):
+		return {"ok": false, "error": "Destination already exists: %s" % dst}
+	if DirAccess.make_dir_recursive_absolute(dst) != OK:
+		return {"ok": false, "error": "Cannot create clone dir: %s" % dst}
+	var copied := _copy_dir_filtered(src, dst, "", [".godot", ".git", ".hybrid/backups", ".hybrid/snapshots"])
+	return {"ok": copied > 0, "clone_dir": dst, "files_copied": copied, "error": ""}
+
+
+## P074: 1-Click CC0 Prototyping Pack installer (metric blocks, mannequin, sky & base audio presets).
+static func install_cc0_prototype_pack(project_dir: String) -> Dictionary:
+	var root := PackageSecurity.normalize_path(project_dir)
+	var pack_dir := root + "/addons/hybrid_cc0_prototype_pack"
+	DirAccess.make_dir_recursive_absolute(pack_dir)
+	var files := {
+		"pack_manifest.json": JSON.stringify({
+			"id": "hybrid.cc0_prototype_pack",
+			"license": "CC0-1.0",
+			"version": "1.0.0",
+			"assets": ["metric_grid.gdshader", "mannequin_rig.tscn", "sky_presets.json", "base_audio_bank.json"],
+		}, "\t"),
+		"metric_grid.gdshader": "shader_type spatial;\nvoid fragment() {\n\tvec2 g = abs(fract(UV * 10.0 - 0.5) - 0.5) / fwidth(UV * 10.0);\n\tfloat line = min(g.x, g.y);\n\tALBEDO = mix(vec3(0.22, 0.52, 0.95), vec3(0.16, 0.16, 0.18), clamp(line, 0.0, 1.0));\n}\n",
+		"sky_presets.json": JSON.stringify({"presets": ["ClearMorning", "AnimeNoon", "GoldenHour", "Storm"]}, "\t"),
+		"base_audio_bank.json": JSON.stringify({"footsteps": ["grass", "rock", "wood", "water"], "procedural": ["wind", "rain", "river"]}, "\t"),
+	}
+	var written := 0
+	for fn in files:
+		var wf := FileAccess.open(pack_dir + "/" + fn, FileAccess.WRITE)
+		if wf != null:
+			wf.store_string(str(files[fn]))
+			wf.close()
+			written += 1
+	return {"ok": written == files.size(), "pack_dir": pack_dir, "files_installed": written}
+
+
+## P075: Historical Benchmark tracking (FPS & VRAM evolution across engine versions).
+static func record_benchmark_sample(project_dir: String, engine_version: String, fps_avg: float, fps_1pct_low: float, vram_mb: float) -> Dictionary:
+	var root := PackageSecurity.normalize_path(project_dir)
+	var meta_dir := root + "/.hybrid"
+	DirAccess.make_dir_recursive_absolute(meta_dir)
+	var hist_path := meta_dir + "/benchmark_history.json"
+	var entries := get_benchmark_history(root)
+	entries.append({
+		"timestamp": Time.get_datetime_string_from_system(false, false),
+		"engine_version": engine_version,
+		"fps_avg": snapped(fps_avg, 0.1),
+		"fps_1pct_low": snapped(fps_1pct_low, 0.1),
+		"vram_mb": snapped(vram_mb, 0.1),
+	})
+	var wf := FileAccess.open(hist_path, FileAccess.WRITE)
+	if wf == null:
+		return {"ok": false, "error": "Cannot write benchmark_history.json"}
+	wf.store_string(JSON.stringify({"schema_version": 1, "samples": entries}, "\t"))
+	wf.close()
+	return {"ok": true, "sample_count": entries.size(), "history_path": hist_path}
+
+
+static func get_benchmark_history(project_dir: String) -> Array:
+	var hist_path := PackageSecurity.normalize_path(project_dir) + "/.hybrid/benchmark_history.json"
+	if not FileAccess.file_exists(hist_path):
+		return []
+	var rf := FileAccess.open(hist_path, FileAccess.READ)
+	if rf == null:
+		return []
+	var parsed: Variant = JSON.parse_string(rf.get_as_text())
+	rf.close()
+	if typeof(parsed) == TYPE_DICTIONARY and parsed.get("samples") is Array:
+		return (parsed["samples"] as Array).duplicate(true)
+	return []
+
+
+## P076: Launch Profiles (ES/EN/FR, AZERTY/QWERTY, 1080p/800p Steam Deck, Windowed/Fullscreen).
+static func build_launch_profile_args(profile: Dictionary) -> PackedStringArray:
+	var args := PackedStringArray()
+	var lang := str(profile.get("language", "es")).strip_edges().to_lower()
+	var kb := str(profile.get("keyboard_layout", "AZERTY")).strip_edges().to_upper()
+	var res := str(profile.get("resolution", "1920x1080")).strip_edges()
+	var fullscreen := bool(profile.get("fullscreen", false))
+	if not res.is_empty():
+		args.append("--resolution")
+		args.append(res)
+	if fullscreen:
+		args.append("--fullscreen")
+	else:
+		args.append("--windowed")
+	args.append("--")
+	args.append("--hybrid-lang=" + lang)
+	args.append("--hybrid-kb=" + kb)
+	return args
+
+
+## P077: Hub Disk Space Analyzer & Safe Cleaner (caches, old snapshots, temp sandboxes).
+static func analyze_hub_disk_space(target_dirs: Array) -> Dictionary:
+	var total_bytes := 0
+	var breakdown: Array[Dictionary] = []
+	for raw_d in target_dirs:
+		var d := PackageSecurity.normalize_path(str(raw_d))
+		var b := _dir_size_bytes(d, 0)
+		total_bytes += b
+		breakdown.append({"path": d, "bytes": b, "mb": snapped(float(b) / 1048576.0, 0.01)})
+	return {
+		"total_bytes": total_bytes,
+		"total_gb": snapped(float(total_bytes) / 1073741824.0, 0.001),
+		"breakdown": breakdown,
+	}
+
+
+static func clean_old_snapshots(project_dir: String, keep_latest: int = 2) -> Dictionary:
+	var snaps := list_snapshots(project_dir)
+	snaps.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a["name"]) > str(b["name"]))
+	var freed_bytes := 0
+	var removed := 0
+	for i in range(maxi(0, keep_latest), snaps.size()):
+		var p := str(snaps[i]["path"])
+		var sz := int(snaps[i]["size_bytes"])
+		if DirAccess.remove_absolute(p) == OK:
+			freed_bytes += sz
+			removed += 1
+	return {"ok": true, "removed_snapshots": removed, "freed_bytes": freed_bytes, "freed_mb": snapped(float(freed_bytes) / 1048576.0, 0.01)}
+
+
+## P079: Portable Hub Config Bundle Export / Import.
+static func export_hub_config_bundle(out_path: String, settings: Dictionary, launch_profiles: Array = []) -> Dictionary:
+	var bundle := {
+		"schema_version": 1,
+		"hub_version": "0.3.0",
+		"exported_at": Time.get_datetime_string_from_system(false, false),
+		"settings": settings.duplicate(true),
+		"launch_profiles": launch_profiles.duplicate(true),
+	}
+	var wf := FileAccess.open(out_path, FileAccess.WRITE)
+	if wf == null:
+		return {"ok": false, "error": "Cannot write config bundle: %s" % out_path}
+	wf.store_string(JSON.stringify(bundle, "\t") + "\n")
+	wf.close()
+	return {"ok": true, "path": out_path}
+
+
+static func import_hub_config_bundle(in_path: String) -> Dictionary:
+	if not FileAccess.file_exists(in_path):
+		return {"ok": false, "error": "Bundle not found: %s" % in_path}
+	var rf := FileAccess.open(in_path, FileAccess.READ)
+	if rf == null:
+		return {"ok": false, "error": "Cannot read bundle"}
+	var parsed: Variant = JSON.parse_string(rf.get_as_text())
+	rf.close()
+	if typeof(parsed) != TYPE_DICTIONARY or not (parsed as Dictionary).has("settings"):
+		return {"ok": false, "error": "Invalid Hub config bundle JSON"}
+	return {"ok": true, "bundle": parsed}
+
+
+## P080: Direct Launcher catalog for subsystem demos (HybridWorldStudio 4.0, Water v3, Sky, Toon, AI, Audio).
+static func get_subsystem_demos() -> Array[Dictionary]:
+	return [
+		{"id": "demo_world_studio", "name": "HybridWorldStudio 4.0 (Mundo Gigante)", "subsystem": "WorldStudio", "topic": "terrain", "description": "Generación no destructiva 4x4 km con biomas, sellos, auto-ríos y carreteras."},
+		{"id": "demo_water_v3", "name": "HybridWater3D v3 (Océano FFT + Lago C∞)", "subsystem": "Water", "topic": "water", "description": "Lago tranquilo 0% blanco en colisiones, océano FFT JONSWAP y vista submarina."},
+		{"id": "demo_sky_ddgi", "name": "Atmósfera Hillaire + Software DDGI", "subsystem": "Atmosphere", "topic": "sky", "description": "Cielo físico LUT, nubes 3D con sombras, oclusión climática y sondas DDGI."},
+		{"id": "demo_anime_toon", "name": "Anime Toon PBR + SDF Facial", "subsystem": "Render", "topic": "toon", "description": "Comparador A/B Toon vs PBR, contornos limpios y sombras faciales SDF."},
+		{"id": "demo_living_ai", "name": "IA Mundo Vivo (500+ NPCs + EQS/GOAP)", "subsystem": "AI", "topic": "ai", "description": "Multitudes RVO2 multihilo, EQS de coberturas, GOAP y HPA* multi-km."},
+		{"id": "demo_spatial_audio", "name": "Audio Raytracing + HRTF + Portales", "subsystem": "Audio", "topic": "audio", "description": "Reverb geométrica por rayos, HRTF binaural, portales y FFT reactivo."},
+	]
+
+
+static func _copy_dir_filtered(src_root: String, dst_root: String, rel_dir: String, excluded_prefixes: Array) -> int:
+	var abs_src := src_root if rel_dir.is_empty() else (src_root + "/" + rel_dir)
+	var da := DirAccess.open(abs_src)
+	if da == null:
+		return 0
+	var count := 0
+	da.list_dir_begin()
+	var fn := da.get_next()
+	while not fn.is_empty():
+		if fn != "." and fn != "..":
+			var rel := fn if rel_dir.is_empty() else (rel_dir + "/" + fn)
+			var skip := false
+			for ex in excluded_prefixes:
+				if rel == ex or rel.begins_with(str(ex) + "/"):
+					skip = true
+					break
+			if not skip:
+				var full_src := src_root + "/" + rel
+				var full_dst := dst_root + "/" + rel
+				if da.current_is_dir():
+					DirAccess.make_dir_recursive_absolute(full_dst)
+					count += _copy_dir_filtered(src_root, dst_root, rel, excluded_prefixes)
+				else:
+					DirAccess.make_dir_recursive_absolute(full_dst.get_base_dir())
+					if DirAccess.copy_absolute(full_src, full_dst) == OK:
+						count += 1
+		fn = da.get_next()
+	da.list_dir_end()
+	return count

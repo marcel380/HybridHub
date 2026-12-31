@@ -37,15 +37,22 @@ static func get_capabilities_for_version(engine_version: String) -> Array[String
 		caps.append("hybrid_gameplay")
 		caps.append("hybrid_audio")
 		caps.append("hybrid_ux")
+	if EngineVersionManager.compare_semver(engine_version, "4.0.0") >= 0:
+		caps.append("hybrid_core")
+		caps.append("hybrid_world_studio")
+		caps.append("hybrid_spatial_audio")
+		caps.append("hybrid_net_persistence")
+		caps.append("hybrid_accessibility")
+		caps.append("hybrid_modding")
 	return caps
 
 
 static func get_target_godot_feature(engine_version: String) -> String:
-	# Hybrid Engine 0.x, 1.x, 2.x and 3.x are built on Godot 4.8-stable format.
+	# Hybrid Engine 0.x through 4.x are built on Godot 4.8-stable format.
 	var parts := engine_version.strip_edges().trim_prefix("v").split("-")[0].split(".")
 	if parts.size() >= 2 and parts[0].is_valid_int():
 		var major := int(parts[0])
-		if major <= 3:
+		if major <= 4:
 			return "4.8"
 		return "%s.%s" % [parts[0], parts[1]]
 	return "4.8"
@@ -113,8 +120,10 @@ static func analyze_upgrade(project_dir: String, from_version: String, target_en
 	if not legacy_scenes.is_empty():
 		changes.append("Migrar propiedades renombradas en %d archivo(s) .tscn/.tres." % legacy_scenes.size())
 
-	# 5. Metadata & cache refresh
+	# 5. Metadata & cache refresh (P078: Visual 3.0.0 -> 4.0.0 migration preview)
 	var caps := get_capabilities_for_version(target_ver)
+	if EngineVersionManager.compare_semver(target_ver, "4.0.0") >= 0 and (from_version.is_empty() or EngineVersionManager.compare_semver(from_version, "4.0.0") < 0):
+		changes.append("Habilitar ecosistema Hybridengine 4.0.0 (HybridCore, HybridWorldStudio, Audio HRTF/Raytracing, Co-op Predicción, Modding & AZERTY nativo).")
 	changes.append("Actualizar .hybrid/project.json a %s (capacidades: %s)." % [target_name, ", ".join(caps)])
 	changes.append("Regenerar caché .godot/ y validar el proyecto con %s (--headless --import)." % target_name)
 
